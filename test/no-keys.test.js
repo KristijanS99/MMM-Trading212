@@ -20,9 +20,11 @@ const path = require("node:path");
  *
  * Spaces never include a line break, so an empty `T212_API_KEY=` does not read
  * the next line. Placeholders pass because they are empty, start with `$` or
- * `…`, break the run with a hyphen (`your-api-key`, `test-key-123`) or hold no
- * digit. A run starting with `trading212` or `t212` passes too: the module's
- * own name has digits, so its identifiers would look like keys.
+ * `…`, hold no digit, or are shorter than 30 characters with a sign that
+ * breaks the run (`your-api-key`, `test-key-123`). From 30 characters on,
+ * signs don't help: a placeholder with a digit is flagged. A run starting with
+ * `trading212` or `t212` passes the first form: the module's own name has
+ * digits, so its identifiers would look like keys.
  */
 const KEY_NEXT_TO_NAME = /(?:T212_API_KEY|T212_API_SECRET|apiKey|apiSecret)["'`]?[ \t]*[:=][ \t]*["'`]?[\w+/-]*?(?<![A-Za-z0-9])(?!trading212|t212)(?=[A-Za-z]*\d)[A-Za-z0-9]{12,}/i;
 const LONG_VALUE_NEXT_TO_NAME = /(?:T212_API_KEY|T212_API_SECRET|apiKey|apiSecret)["'`]?[ \t]*[:=][ \t]*["'`]?(?=[\w+/-]*\d)[\w+/-]{30,}/i;
