@@ -268,7 +268,7 @@ module.exports = NodeHelper.create({
 			.filter(([, line]) => line.length > 0);
 		return {
 			figures: latest.figures,
-			today: todayChange(latest.figures.total, store.baseline(now)),
+			today: todayChange(latest.figures.total, store.baseline(now, latest.figures.currency, latest.fetchedAt)),
 			// fromEntries() also keeps a ticker named "__proto__".
 			lines: Object.fromEntries(lines),
 			fetchedAt: latest.fetchedAt

@@ -484,6 +484,37 @@ test("today and the lines come from the snapshots after a restart", async (t) =>
 	assert.deepEqual(second.data.today, first.data.today);
 });
 
+test("no change today when the connection was lost before midnight", async (t) => {
+	// Sunday 23:50, Monday 10:00 and Tuesday 08:00 in Prague.
+	const world = mirror(t, { now: Date.UTC(2026, 11, 20, 22, 50) });
+	const request = { timeZone: "Europe/Prague" };
+	await world.ask(request);
+	world.now = Date.UTC(2026, 11, 21, 9, 0);
+	world.answer = (url) => (url.endsWith("/summary") ? { status: 200, body: { ...summary, totalValue: summary.totalValue * 1.05 } } : accountAnswer(url));
+	const [monday] = await world.ask(request);
+	assert.ok(Math.abs(monday.data.today.pct - 0.05) < 1e-9);
+
+	world.answer = unreachable;
+	world.now = Date.UTC(2026, 11, 21, 22, 59);
+	const [late] = await world.ask(request);
+	assert.equal(late.state, "connection-lost");
+	assert.deepEqual(late.data.today, monday.data.today, "still Monday");
+	world.now = Date.UTC(2026, 11, 22, 7, 0);
+	const [tuesday] = await world.ask(request);
+	assert.equal(tuesday.state, "connection-lost");
+	assert.deepEqual(tuesday.data.figures, monday.data.figures);
+	assert.equal(tuesday.data.today, null);
+});
+
+test("no change today after the account's currency changed", async (t) => {
+	const world = mirror(t, { now: NOW - 11 * HOUR });
+	await world.ask({});
+	world.now = NOW;
+	world.answer = (url) => (url.endsWith("/summary") ? { status: 200, body: { ...summary, currency: "CZK", totalValue: summary.totalValue * 20 } } : accountAnswer(url));
+	assert.equal((await world.ask({}))[0].data.today, null);
+	assert.deepEqual(world.pointsIn(path.join(world.module, "data")).map(({ currency }) => currency), [summary.currency, "CZK"]);
+});
+
 test("the first instance's time zone counts for a shared store", async (t) => {
 	// 23:00 on the 21st in UTC is already the 22nd in Prague.
 	const world = mirror(t, { now: NOW - 11 * HOUR });

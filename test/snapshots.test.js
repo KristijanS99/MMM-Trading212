@@ -46,57 +46,79 @@ test("baseline is yesterday's last point after a restart at 10:00", async (t) =>
 	const after = open(dir);
 	after.record(figuresOf(120), T("2026-12-22T10:00:00Z"));
 	after.record(figuresOf(130), T("2026-12-22T10:05:00Z"));
-	assert.equal(after.baseline(T("2026-12-22T10:05:00Z")), 110);
+	assert.equal(after.baseline(T("2026-12-22T10:05:00Z"), "EUR"), 110);
 	assert.equal(after.warning, null);
 });
 
 test("baseline null on the first day", (t) => {
 	const store = open(tempDir(t));
 	const at = T("2026-12-22T10:00:00Z");
-	assert.equal(store.baseline(at), null);
+	assert.equal(store.baseline(at, "EUR"), null);
 	store.record(figuresOf(100), at);
-	assert.equal(store.baseline(at + HOUR), null);
+	assert.equal(store.baseline(at + HOUR, "EUR"), null);
 });
 
 test("baseline null when the mirror was off all of yesterday", (t) => {
 	const store = open(tempDir(t));
 	store.record(figuresOf(100), T("2026-12-20T23:59:00Z"));
 	store.record(figuresOf(120), T("2026-12-22T10:00:00Z"));
-	assert.equal(store.baseline(T("2026-12-22T10:00:00Z")), null);
+	assert.equal(store.baseline(T("2026-12-22T10:00:00Z"), "EUR"), null);
+});
+
+test("baseline null in another currency than the account's", async (t) => {
+	const dir = tempDir(t);
+	const before = open(dir);
+	before.record(figuresOf(100), T("2026-12-21T20:00:00Z"));
+	await before.save();
+	const store = open(dir);
+	const at = T("2026-12-22T10:00:00Z");
+	store.record({ ...figuresOf(110), currency: "USD" }, at);
+	assert.equal(store.baseline(at, "USD"), null);
+	assert.equal(store.baseline(at, "EUR"), 100);
+	assert.equal(store.baseline(at + DAY, "USD"), 110);
+});
+
+test("baseline null for a total from before midnight in the store's time zone", (t) => {
+	const store = open(tempDir(t), { timeZone: PRAGUE });
+	store.record(figuresOf(100), T("2026-12-20T23:50:00+01:00"));
+	const fetchedAt = T("2026-12-21T10:00:00+01:00");
+	store.record(figuresOf(105), fetchedAt);
+	assert.equal(store.baseline(T("2026-12-21T23:59:00+01:00"), "EUR", fetchedAt), 100);
+	assert.equal(store.baseline(T("2026-12-22T00:01:00+01:00"), "EUR", fetchedAt), null);
 });
 
 test("baseline respects the time zone across midnight", (t) => {
 	const store = open(tempDir(t), { timeZone: PRAGUE });
 	store.record(figuresOf(100), T("2026-12-21T23:30:00+01:00"));
 	store.record(figuresOf(110), T("2026-12-22T00:30:00+01:00"));
-	assert.equal(store.baseline(T("2026-12-21T23:45:00+01:00")), null);
-	assert.equal(store.baseline(T("2026-12-22T00:30:00+01:00")), 100);
-	assert.equal(store.baseline(T("2026-12-23T08:00:00+01:00")), 110);
+	assert.equal(store.baseline(T("2026-12-21T23:45:00+01:00"), "EUR"), null);
+	assert.equal(store.baseline(T("2026-12-22T00:30:00+01:00"), "EUR"), 100);
+	assert.equal(store.baseline(T("2026-12-23T08:00:00+01:00"), "EUR"), 110);
 });
 
 test("baseline is right around a 23-hour and a 25-hour day", (t) => {
 	// Clocks go forward on 29 March: 24 hours before 00:30 on the 30th is the 28th.
 	const spring = open(tempDir(t), { timeZone: PRAGUE });
 	spring.record(figuresOf(100), T("2026-03-28T23:45:00+01:00"));
-	assert.equal(spring.baseline(T("2026-03-30T00:30:00+02:00")), null);
+	assert.equal(spring.baseline(T("2026-03-30T00:30:00+02:00"), "EUR"), null);
 	spring.record(figuresOf(110), T("2026-03-29T23:45:00+02:00"));
-	assert.equal(spring.baseline(T("2026-03-29T12:00:00+02:00")), 100);
-	assert.equal(spring.baseline(T("2026-03-30T00:30:00+02:00")), 110);
+	assert.equal(spring.baseline(T("2026-03-29T12:00:00+02:00"), "EUR"), 100);
+	assert.equal(spring.baseline(T("2026-03-30T00:30:00+02:00"), "EUR"), 110);
 
 	// Clocks go back on 25 October: 24 hours before 23:30 is still the 25th.
 	const autumn = open(tempDir(t), { timeZone: PRAGUE });
 	autumn.record(figuresOf(200), T("2026-10-24T23:30:00+02:00"));
 	autumn.record(figuresOf(210), T("2026-10-25T00:15:00+02:00"));
-	assert.equal(autumn.baseline(T("2026-10-25T23:30:00+01:00")), 200);
+	assert.equal(autumn.baseline(T("2026-10-25T23:30:00+01:00"), "EUR"), 200);
 });
 
 test("baseline crosses the end of a month and of a year", (t) => {
 	const store = open(tempDir(t));
 	store.record(figuresOf(100), T("2027-02-28T20:00:00Z"));
-	assert.equal(store.baseline(T("2027-03-01T08:00:00Z")), 100);
+	assert.equal(store.baseline(T("2027-03-01T08:00:00Z"), "EUR"), 100);
 	const newYear = open(tempDir(t));
 	newYear.record(figuresOf(200), T("2026-12-31T20:00:00Z"));
-	assert.equal(newYear.baseline(T("2027-01-01T08:00:00Z")), 200);
+	assert.equal(newYear.baseline(T("2027-01-01T08:00:00Z"), "EUR"), 200);
 });
 
 test("a missing or invalid time zone means the system's", (t) => {
@@ -105,7 +127,7 @@ test("a missing or invalid time zone means the system's", (t) => {
 		const store = open(tempDir(t), { timeZone });
 		store.record(figuresOf(100), midnight - MINUTE);
 		store.record(figuresOf(110), midnight + MINUTE);
-		assert.equal(store.baseline(midnight + HOUR), 100);
+		assert.equal(store.baseline(midnight + HOUR, "EUR"), 100);
 	}
 });
 
@@ -224,11 +246,11 @@ test("a clock that was wrong for a while doesn't stop the history", (t) => {
 	const at = T("2026-12-22T10:00:00Z");
 	store.record(figuresOf(100), at - DAY);
 	store.record(figuresOf(1), 0);
-	assert.equal(store.baseline(at), 100);
+	assert.equal(store.baseline(at, "EUR"), 100);
 	store.record(figuresOf(2), at + 400 * DAY);
 	store.record(figuresOf(110), at);
 	store.record(figuresOf(120), at + DAY);
-	assert.equal(store.baseline(at + DAY), 110);
+	assert.equal(store.baseline(at + DAY, "EUR"), 110);
 });
 
 test("ignores other accounts' files", async (t) => {
@@ -241,7 +263,7 @@ test("ignores other accounts' files", async (t) => {
 
 	const store = open(dir);
 	assert.equal(store.warning, null);
-	assert.equal(store.baseline(at + DAY), null);
+	assert.equal(store.baseline(at + DAY, "EUR"), null);
 	store.record(figuresOf(1), at);
 	await store.save();
 	assert.equal(readFileSync(fileIn(dir, "fedcba9876543210"), "utf8"), otherContent);
@@ -256,7 +278,7 @@ test("an account id that isn't 16 lowercase hex digits is refused", (t) => {
 });
 
 test("corrupt file is moved aside and the store starts empty", async (t) => {
-	const point = { t: 1000, total: 1, prices: { A: [1, "USD"] } };
+	const point = { t: 1000, total: 1, currency: "EUR", prices: { A: [1, "USD"] } };
 	const file = (points, version = 1) => JSON.stringify({ version, points });
 	for (const content of [
 		"",
@@ -270,7 +292,9 @@ test("corrupt file is moved aside and the store starts empty", async (t) => {
 		file([{ ...point, t: "1000" }]),
 		file([{ ...point, t: 1e300 }]),
 		file([{ ...point, total: null }]),
-		file([{ t: 1000, total: 1 }]),
+		file([{ ...point, prices: undefined }]),
+		file([{ ...point, currency: undefined }]),
+		file([{ ...point, currency: 978 }]),
 		file([{ ...point, prices: [] }]),
 		file([{ ...point, prices: { A: 1 } }]),
 		file([{ ...point, prices: { A: [null, "USD"] } }]),
@@ -285,7 +309,7 @@ test("corrupt file is moved aside and the store starts empty", async (t) => {
 		assert.equal(readFileSync(broken, "utf8"), content);
 		assert.ok(store.warning.includes(broken), store.warning);
 		assert.equal(store.warning.includes("4242"), false, "the warning quotes the file");
-		assert.equal(store.baseline(DAY), null);
+		assert.equal(store.baseline(DAY, "EUR"), null);
 
 		store.record(figuresOf(1), 6000);
 		await store.save();
@@ -327,12 +351,12 @@ test("a file that can't be read for a moment is left alone and read at a later r
 		await assert.rejects(store.save(), { code });
 		assert.deepEqual(readdirSync(dir), [path.basename(fileIn(dir))]);
 		assert.equal(readFileSync(fileIn(dir), "utf8"), content);
-		assert.equal(store.baseline(at), null);
+		assert.equal(store.baseline(at, "EUR"), null);
 
 		state.code = null;
 		store.record(figuresOf(120), at + MINUTE);
 		assert.equal(store.warning, null);
-		assert.equal(store.baseline(at), 100);
+		assert.equal(store.baseline(at, "EUR"), 100);
 		await store.save();
 		assert.deepEqual(pointsIn(dir).map((point) => point.total), [100, 110, 120]);
 	}
@@ -420,6 +444,7 @@ test("figures that would make the file corrupt are refused", async (t) => {
 	assert.throws(() => store.record(figuresOf(NaN), 1000), TypeError);
 	assert.throws(() => store.record(figuresOf(1, { A: [undefined, "USD"] }), 1000), TypeError);
 	assert.throws(() => store.record(figuresOf(1), NaN), TypeError);
+	assert.throws(() => store.record({ ...figuresOf(1), currency: undefined }, 1000), TypeError);
 	await store.save();
 	assert.deepEqual(pointsIn(dir), []);
 });
@@ -430,9 +455,9 @@ test("a ticker named like an object's own machinery is a ticker like any other",
 	const store = open(dir);
 	assert.deepEqual(names.map((name) => store.priceLine(name, 1000)), [[], [], []]);
 	const holdings = names.map((ticker, i) => ({ ticker, price: i + 1, priceCurrency: "USD" }));
-	store.record({ total: 1, holdings }, 1000);
-	store.record({ total: 1, holdings: [] }, 2000);
-	store.record({ total: 1, holdings }, 3000);
+	store.record({ currency: "EUR", total: 1, holdings }, 1000);
+	store.record({ currency: "EUR", total: 1, holdings: [] }, 2000);
+	store.record({ currency: "EUR", total: 1, holdings }, 3000);
 	await store.save();
 	const reopened = open(dir);
 	assert.equal(reopened.warning, null);
@@ -453,5 +478,5 @@ test("file never contains the key", async (t) => {
 	await store.save();
 	const text = readFileSync(fileIn(dir), "utf8");
 	assert.equal(text.includes(planted), false);
-	assert.deepEqual(JSON.parse(text), { version: 1, points: [{ t: 1000, total: 1, prices: { A: [1, "USD"] } }] });
+	assert.deepEqual(JSON.parse(text), { version: 1, points: [{ t: 1000, total: 1, currency: "EUR", prices: { A: [1, "USD"] } }] });
 });
