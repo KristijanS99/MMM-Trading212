@@ -9,11 +9,13 @@ const { existsSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 
 /*
- * The rule, in two forms (any case):
+ * The rule, in three forms (any case):
  * - a key name (`T212_API_KEY`, `T212_API_SECRET`, `apiKey`, `apiSecret`),
  *   an optional closing quote, `:` or `=`, optional spaces or tabs and an
  *   opening quote, then a value of letters, digits and `_-+/` that holds 12
  *   or more letters and digits in a row, at least one of them a digit;
+ * - the same names, then 30 or more of letters, digits and `_-+/` in a row, at
+ *   least one of them a digit, however short the runs between the signs are;
  * - `Authorization`, then `Basic ` and 20 or more base64 characters.
  *
  * Spaces never include a line break, so an empty `T212_API_KEY=` does not read
@@ -23,6 +25,7 @@ const path = require("node:path");
  * own name has digits, so its identifiers would look like keys.
  */
 const KEY_NEXT_TO_NAME = /(?:T212_API_KEY|T212_API_SECRET|apiKey|apiSecret)["'`]?[ \t]*[:=][ \t]*["'`]?[\w+/-]*?(?<![A-Za-z0-9])(?!trading212|t212)(?=[A-Za-z]*\d)[A-Za-z0-9]{12,}/i;
+const LONG_VALUE_NEXT_TO_NAME = /(?:T212_API_KEY|T212_API_SECRET|apiKey|apiSecret)["'`]?[ \t]*[:=][ \t]*["'`]?(?=[\w+/-]*\d)[\w+/-]{30,}/i;
 const BASIC_AUTH = /Authorization["'`]?[ \t]*[:=,][ \t]*["'`]?Basic[ \t]+[A-Za-z0-9+/]{20,}/i;
 
 /**
@@ -30,11 +33,12 @@ const BASIC_AUTH = /Authorization["'`]?[ \t]*[:=,][ \t]*["'`]?Basic[ \t]+[A-Za-z
  * @param {string} text The text to search.
  * @returns {boolean} True when it looks like a key was committed.
  */
-const holdsKey = (text) => KEY_NEXT_TO_NAME.test(text) || BASIC_AUTH.test(text);
+const holdsKey = (text) => KEY_NEXT_TO_NAME.test(text) || LONG_VALUE_NEXT_TO_NAME.test(text) || BASIC_AUTH.test(text);
 
 // Planted secrets are built at run time, so this file itself stays clean.
 const keyLike = "abcd1234efgh5678";
 const secretLike = `x_9-${"Ab3dEf6hIj".repeat(4)}`;
+const brokenUp = "Ab3-dEf_6h".repeat(3);
 const basicLike = Buffer.from(`${keyLike}:${secretLike}`).toString("base64");
 
 test("a key-shaped value next to a key's name is found", () => {
@@ -48,6 +52,8 @@ test("a key-shaped value next to a key's name is found", () => {
 		`"apiSecret": "${secretLike}"`,
 		`const apiSecret = \`${keyLike}\`;`,
 		`APIKEY=${keyLike}`,
+		`T212_API_SECRET=${brokenUp}`,
+		`"apiSecret": "${brokenUp}"`,
 		`Authorization: Basic ${basicLike}`,
 		`"Authorization": "Basic ${basicLike}"`,
 		`headers.set("Authorization", "Basic ${basicLike}")`,
@@ -69,6 +75,8 @@ test("placeholders and mentions pass", () => {
 		"T212_API_SECRET=${SECRET}",
 		"T212_API_KEY=YOURTRADINGAPIKEY",
 		"apiKey: \"test-key-123\"",
+		`apiKey=${brokenUp.slice(1)}`,
+		`apiKey: "${"your-secret-goes-here-".repeat(2)}"`,
 		"apiKey: process.env.T212_API_KEY,",
 		"apiSecret: secretFromCredentials",
 		"apiKey: trading212ApiKey",

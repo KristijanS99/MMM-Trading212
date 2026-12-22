@@ -6,7 +6,7 @@ Hand-written answers of the Trading 212 API. The shapes (field names, types, nes
 | --- | --- |
 | `summary.json` | `GET /equity/account/summary` of an account in USD. |
 | `positions.json` | `GET /equity/positions` of the same account: 4 holdings in USD. |
-| `positions-mixed-currency.json` | An account in GBP, as `{ "summary": …, "positions": … }`: one holding priced in GBX (pence) and one in USD, with a `fxImpact`. The probed account held only USD, so this case follows the API's documentation, not an answer seen. |
+| `positions-mixed-currency.json` | An account in GBP, as `{ "summary": …, "positions": … }`: one holding priced in GBX (pence) and one in USD, with a `fxImpact`. The probed account held only USD, so this case follows the API's documentation, not an answer seen. The GBX holding's `fxImpact: null` is an assumption: pence are the account's own currency, but no answer has shown how the API reports them. |
 
 The numbers add up, and `test/shape.test.js` checks that they do:
 
