@@ -167,5 +167,8 @@ test("the config served to the browser holds no key", async ({ page }) => {
 	expect(response.ok()).toBe(true);
 	const served = await response.json();
 	expect(served.modules.filter(({ module }) => module === "MMM-Trading212")).toHaveLength(5);
+	// Built at run time, so that this file holds nothing that looks like a key.
+	const planted = ["abcd1234".repeat(2), "Ab3-dEf_6h".repeat(3)];
+	expect(keyShaped({ ...served, planted }), "a planted key is found").toEqual(["config.planted.0", "config.planted.1"]);
 	expect(keyShaped(served), "places in the config that look like a key").toEqual([]);
 });
