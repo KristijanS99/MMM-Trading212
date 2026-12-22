@@ -74,7 +74,7 @@ The key and the secret are **not** options. Never put them in `config.js`.
 | `environment` | `"live"` | Which Trading 212 your key belongs to: `"live"`, or `"demo"` for the practice account. |
 | `credentialsFile` | `"~/.config/trading212/credentials"` | The path of the file with your key and secret. Use a full path or one that starts with `~/`. |
 | `label` | `"Trading 212"` | The text in the header. `""` for none. |
-| `updateInterval` | `300000` | Milliseconds between updates. At least `60000` (a minute). |
+| `updateInterval` | `300000` | Milliseconds between updates. At least `60000` (a minute). Each update rewrites the [history file](#where-the-history-is-kept), and near the minimum that wears out an SD card, so keep the default there. |
 | `maxHoldings` | `6` | The most rows in the `holdings` layout. At least `1`. |
 | `rotateInterval` | `15000` | Milliseconds each holding stays in front in the `featured` layout. At least `5000`; `0` shows only the largest holding. |
 | `showFooter` | `true` | Shows the time of the last update, with the invested amount and cash (`summary`) or today's change (`holdings`). A lost connection is shown even with `false`. |
@@ -111,10 +111,11 @@ Do this as the user that runs MagicMirror². These commands create a folder and 
 
 ```bash
 mkdir -p -m 700 ~/.config/trading212
+chmod 700 ~/.config/trading212
 install -m 600 /dev/null ~/.config/trading212/credentials
 ```
 
-The second command empties a credentials file that is already there. Now open the file in an editor, for example with `nano ~/.config/trading212/credentials`, and put the key on line 1 and the secret on line 2:
+The `chmod` is for a folder that was already there. The last command empties a credentials file that is already there. Now open the file in an editor, for example with `nano ~/.config/trading212/credentials`, and put the key on line 1 and the secret on line 2:
 
 ```text
 your key
@@ -168,17 +169,18 @@ Trading 212 is a trademark of its owner. This project is unofficial and is not a
 
 ## How "today" and the price lines work
 
-The Trading 212 API gives no history, so the module keeps its own. At every update it saves a snapshot: the total and each holding's price. It keeps every snapshot of today and yesterday, then one per hour, for 30 days.
+The Trading 212 API gives no history, so the module keeps its own. At every update it saves a snapshot: the total, the account's currency and each holding's price. It keeps every snapshot of today and yesterday, then one per hour, for 30 days.
 
 Updates happen only while the mirror's page is open and the module isn't hidden, so there are no snapshots at other times.
 
-- **Today's change** compares the total now with the last one of the previous day, by the mirror's time zone. It is missing on the first day, and on any day after one without snapshots, for example because the mirror was off all day. The `featured` layout doesn't show it.
+- **Today's change** compares the total now with the last one of the previous day, by the mirror's time zone. It is missing on the first day, and on any day after one without snapshots, for example because the mirror was off all day. It is also missing while the figures shown are from an earlier day, as after a lost connection, and on the day the account's currency changes. The `featured` layout doesn't show it.
+- **Set `timezone` in MagicMirror²'s config**, for example `timezone: "Europe/London"`. Without it, the day starts at midnight in the time zone of the first browser that opens the mirror, which may be a phone or computer set to another one.
 - **Deposits and withdrawals count as change.** If you pay in 100 today, today's change is 100 higher.
-- **Price lines** in the `featured` layout need two snapshots of a holding, so they start at the second update and grow to 30 days. A line shows the price in the holding's own currency, so exchange rates don't move it.
+- **Price lines** in the `featured` layout need two snapshots of a holding, so they start at the second update and grow to 30 days. A line shows the price in the holding's own currency, so exchange rates don't move it. A stock split does: the line jumps at the split, for up to 30 days.
 
 ### Where the history is kept
 
-Each account has one file, by default in the `data` folder inside the module's folder. It holds totals, tickers and prices, never your key, and only the user that runs MagicMirror² can open it. `git pull` leaves it alone.
+Each account has one file, by default in the `data` folder inside the module's folder. It holds totals, currencies, tickers and prices, never your key. Other users of the computer can't open it, but in the default folder MagicMirror² serves it to browsers: see [Privacy](#privacy). `git pull` leaves it alone.
 
 To keep it elsewhere, set `snapshotDir` to a full path or one that starts with `~/`. A relative path starts in the module's folder (unlike `credentialsFile`). To keep your history when you change it, stop MagicMirror² and move the files to the new folder.
 
@@ -198,7 +200,7 @@ There is no credentials file at the path shown and `T212_API_KEY` isn't set, or 
 
 ### "Can't read … : allow the user that runs MagicMirror² to read it."
 
-The credentials file is there, but it can't be read. Check who owns the file and its folder: `ls -ld` on both shows it. In Docker, check that the path is a file and not a folder.
+The credentials file is there, but it can't be read. Check who owns the file and its folder: `ls -ld` on both shows it. It must be a regular file of at most 4 KiB; in Docker, check that the path is a file and not a folder.
 
 ### "… needs the secret on line 2, below the key."
 
@@ -226,6 +228,7 @@ You see this message only when the module has no figures yet. Otherwise the last
 Something else went wrong. The [log](#log-lines) has the reason. The most likely ones:
 
 - `environment` is neither `"live"` nor `"demo"`.
+- `credentialsFile` or `snapshotDir` isn't a text in quotes.
 - Trading 212 changed its API. The log then names the answer and the field. Update the module, and [open an issue](https://github.com/KristijanS99/MMM-Trading212/issues/new/choose) if that doesn't help.
 
 ### No connection, or old figures
@@ -244,7 +247,7 @@ There aren't enough snapshots yet: see [How "today" and the price lines work](#h
 
 ### Log lines
 
-The module's helper writes to MagicMirror²'s own log: the terminal where you started it, or `pm2 logs` if you use pm2. Its lines contain `MMM-Trading212:`, for example `MMM-Trading212: Trading 212 rejected the key`. It logs a problem once, not at every update, until it is solved.
+The module's helper writes to MagicMirror²'s own log: the terminal where you started it, or `pm2 logs` if you use pm2. Lines about a problem contain `MMM-Trading212:`, for example `MMM-Trading212: Trading 212 rejected the key`; the others don't. It logs a problem once, not at every update, until it is solved.
 
 The log never holds your key, your secret or your amounts. It can hold the paths of your credentials and history files. When you ask for help, paste the lines into the issue, and never the credentials file.
 
