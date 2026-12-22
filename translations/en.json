@@ -1,1 +1,21 @@
-{}
+{
+	"ALL_TIME": "all time",
+	"TODAY": "today",
+	"UP": "up",
+	"DOWN": "down",
+	"INVESTED": "Invested {amount}",
+	"CASH": "Cash {amount}",
+	"UPDATED": "Updated {time}",
+	"CONNECTION_LOST": "No connection · last update {time}",
+	"NO_CONNECTION": "Can't reach Trading 212. Trying again in {when}.",
+	"MINUTES": "{minutes} minutes",
+	"A_MINUTE": "a minute",
+	"KEY_IN_CONFIG": "Remove {names} from config.js, move the key to the credentials file and create a new key in Trading 212, because every device that opens the mirror could have read this one.",
+	"NEEDS_KEY": "Needs a Trading 212 API key: put the key on line 1 and the secret on line 2 of {file}.",
+	"UNREADABLE": "Can't read {file}: allow the user that runs MagicMirror² to read it.",
+	"NO_SECRET": "{file} needs the secret on line 2, below the key.",
+	"KEY_REJECTED": "Trading 212 rejected the key: check the key, the secret and the environment option (live or demo).",
+	"SCOPE_MISSING": "The key lacks a permission ({scope}): create a new key with Account data and Portfolio.",
+	"RATE_LIMITED": "Trading 212's rate limit is reached: please wait, the module tries again by itself.",
+	"NOT_AVAILABLE": "The portfolio isn't available: see MagicMirror²'s log for the reason."
+}
