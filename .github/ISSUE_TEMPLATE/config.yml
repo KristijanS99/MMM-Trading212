@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/KristijanS99/MMM-Trading212/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue.
+  - name: General MagicMirror² help
+    url: https://forum.magicmirror.builders/
+    about: Questions about MagicMirror² itself, not this module.

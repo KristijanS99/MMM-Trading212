@@ -1,0 +1,41 @@
+{
+  "name": "mmm-trading212",
+  "version": "1.0.0",
+  "description": "MagicMirror² module showing your Trading 212 portfolio. Unofficial. Not affiliated with or endorsed by Trading 212.",
+  "type": "commonjs",
+  "main": "MMM-Trading212.js",
+  "scripts": {
+    "lint": "eslint",
+    "test": "node --test \"test/**/*.test.js\"",
+    "test:e2e": "playwright test"
+  },
+  "keywords": [
+    "MagicMirror",
+    "MagicMirror²",
+    "MagicMirror module",
+    "smart mirror",
+    "Trading 212",
+    "portfolio",
+    "stocks",
+    "investments"
+  ],
+  "author": "Kristijan Stefanoski",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KristijanS99/MMM-Trading212.git"
+  },
+  "bugs": {
+    "url": "https://github.com/KristijanS99/MMM-Trading212/issues"
+  },
+  "homepage": "https://github.com/KristijanS99/MMM-Trading212#readme",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
+}

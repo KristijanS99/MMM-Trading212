@@ -1,0 +1,82 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://github.com/KristijanS99/MMM-Trading212/blob/main/config.schema.json",
+	"title": "MMM-Trading212 configuration",
+	"description": "The API key and secret are not options: they belong in the credentials file, never in config.js.",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"layout": {
+			"description": "\"summary\" shows the total, the changes and a bar of what the portfolio is made of; \"holdings\" lists the largest holdings; \"featured\" shows one holding at a time with its 30-day price line.",
+			"type": "string",
+			"enum": ["summary", "holdings", "featured"],
+			"default": "summary"
+		},
+		"colors": {
+			"description": "\"soft\" shows rises in soft green and falls in soft red; \"mono\" uses no colour, with arrows and dashed falling lines.",
+			"type": "string",
+			"enum": ["soft", "mono"],
+			"default": "soft"
+		},
+		"privacy": {
+			"description": "Show every amount as ••• and leave out share counts and prices. Percentages, names and price lines stay. It hides amounts on the screen only: the browser still receives them.",
+			"type": "boolean",
+			"default": false
+		},
+		"environment": {
+			"description": "Which Trading 212 the key belongs to: \"live\", or \"demo\" for the practice account.",
+			"type": "string",
+			"enum": ["live", "demo"],
+			"default": "live"
+		},
+		"credentialsFile": {
+			"description": "The path of the file with the API key on line 1 and the secret on line 2; never the key itself. Use a full path or one that starts with ~/ (the home directory of the user that runs MagicMirror²).",
+			"type": "string",
+			"default": "~/.config/trading212/credentials"
+		},
+		"label": {
+			"description": "The text in the header. Empty for none.",
+			"type": "string",
+			"default": "Trading 212"
+		},
+		"updateInterval": {
+			"description": "Milliseconds between updates (at least 60000).",
+			"type": "integer",
+			"minimum": 60000,
+			"default": 300000
+		},
+		"maxHoldings": {
+			"description": "The most rows in the holdings layout (at least 1).",
+			"type": "integer",
+			"minimum": 1,
+			"default": 6
+		},
+		"rotateInterval": {
+			"description": "Milliseconds each holding stays in front in the featured layout: at least 5000, or 0 to show only the largest.",
+			"type": "integer",
+			"anyOf": [{ "const": 0 }, { "minimum": 5000 }],
+			"default": 15000
+		},
+		"showFooter": {
+			"description": "Show the line with the time of the last update and, depending on the layout, the invested amount and cash or today's change. A lost connection is shown even without it.",
+			"type": "boolean",
+			"default": true
+		},
+		"sampleData": {
+			"description": "Show a made-up portfolio, with no key and no network.",
+			"type": "boolean",
+			"default": false
+		},
+		"sampleState": {
+			"description": "With sampleData, the state to show.",
+			"type": "string",
+			"enum": ["live", "loading", "stale", "offline", "connection-lost", "error"],
+			"default": "live"
+		},
+		"snapshotDir": {
+			"description": "The folder for the module's own history. Use a full path or one that starts with ~/; a relative path starts in the module's folder.",
+			"type": "string",
+			"default": "data"
+		}
+	}
+}

@@ -1,0 +1,21 @@
+name: Feature request
+description: An idea for MMM-Trading212.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: What you're trying to show or do on your mirror, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your idea
+      description: How it could work. Leave out your API key, secret and real portfolio amounts, in mockups too. The module only reads the account; it will never place orders.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways you considered, or other modules that do something similar.
