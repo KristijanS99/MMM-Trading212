@@ -41,7 +41,7 @@ test("summary shows total, all-time return and today", () => {
 	assert.equal(textOf(back), "up +$6,315 · 15.1% all time");
 	const today = only(root, "t212-today");
 	assert.ok(hasClass(today, "t212-down"));
-	assert.equal(textOf(today), "down -$124.60 · 0.7% today");
+	assert.equal(textOf(today), "down 0.7% today");
 });
 
 test("summary hides today when today is null", () => {
@@ -55,7 +55,7 @@ test("a percentage that shows as 0.0% is flat, without an arrow's word", () => {
 	const root = domOf(live({ today: { abs: 4, pct: 0.0004 } }));
 	const today = only(root, "t212-today");
 	assert.ok(hasClass(today, "t212-flat"));
-	assert.equal(textOf(today), "+$4.00 · 0.0% today");
+	assert.equal(textOf(today), "0.0% today");
 	assert.equal(T212Core.shownDirection(0.0004), "flat");
 	assert.equal(T212Core.shownDirection(-0.0004), "flat");
 	assert.equal(T212Core.shownDirection(null), "flat");
@@ -116,7 +116,7 @@ test("privacy masks money and keeps percentages", () => {
 	assert.ok(hasClass(root, "t212-private"));
 	assert.equal(textOf(only(root, "t212-total")), "•••");
 	assert.match(textOf(only(root, "t212-return")), /^up ••• · \d+\.\d% all time$/);
-	assert.match(textOf(only(root, "t212-today")), /^up ••• · \d+\.\d% today$/);
+	assert.match(textOf(only(root, "t212-today")), /^up \d+\.\d% today$/);
 	assert.match(textOf(only(root, "t212-foot")), /^Invested ••• · Cash •••Updated/);
 	assert.match(textOf(only(root, "t212-legend")), /\d+\.\d%/);
 	assert.doesNotMatch(textOf(root), /\$/);

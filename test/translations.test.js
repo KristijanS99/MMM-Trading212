@@ -73,6 +73,29 @@ test("every translation has exactly en.json's keys and placeholders", needsModul
 	}
 });
 
+/*
+ * The keys of MagicMirror²'s own translations/en.json (2.38.0). Its
+ * translate() looks a key up in the core's texts for the mirror's language
+ * before this module's English fallback, so a shared key would show the
+ * core's text on a mirror in a language the module doesn't have.
+ */
+const CORE_KEYS = [
+	"LOADING", "YESTERDAY", "TODAY", "TOMORROW", "RUNNING", "EMPTY", "WEEK", "WEEK_SHORT",
+	"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+	"FEELS", "PRECIP_POP", "PRECIP_AMOUNT",
+	"MODULE_CONFIG_CHANGED", "MODULE_CONFIG_ERROR", "MODULE_ERROR_MALFORMED_URL", "MODULE_ERROR_NO_CONNECTION",
+	"MODULE_ERROR_UNAUTHORIZED", "MODULE_ERROR_RATE_LIMITED", "MODULE_ERROR_SERVER_ERROR", "MODULE_ERROR_CLIENT_ERROR",
+	"MODULE_ERROR_UNSPECIFIED",
+	"NEWSFEED_NO_ITEMS", "NEWSFEED_ARTICLE_UNAVAILABLE",
+	"UPDATE_NOTIFICATION", "UPDATE_NOTIFICATION_MODULE", "UPDATE_INFO_SINGLE", "UPDATE_INFO_MULTIPLE",
+	"UPDATE_NOTIFICATION_DONE", "UPDATE_NOTIFICATION_ERROR", "UPDATE_NOTIFICATION_NEED-RESTART",
+	"ALERT_TITLE", "ALERT_WELCOME"
+];
+
+test("no key is one of MagicMirror²'s own", () => {
+	assert.deepEqual(Object.keys(en).filter((key) => CORE_KEYS.includes(key)), []);
+});
+
 test("en.json has only non-empty texts", () => {
 	assert.deepEqual(translationProblems(en, en), []);
 	for (const value of Object.values(en)) assert.ok(value.trim().length > 0);

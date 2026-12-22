@@ -272,7 +272,7 @@ Module.register("MMM-Trading212", {
 		const { total, returnAbs, returnPct, invested, cash, holdings } = figures;
 		const changes = this.el("div", "t212-changes");
 		changes.append(this.change("t212-return", { abs: returnAbs, pct: returnPct, period: this.translate("ALL_TIME") }));
-		if (today) changes.append(this.change("t212-today", { ...today, period: this.translate("TODAY") }));
+		if (today) changes.append(this.change("t212-today", { pct: today.pct, period: this.translate("TODAY_CHANGE") }));
 
 		const body = [this.el("div", "t212-total", this.money(total)), changes];
 		if (holdings.length > 0) body.push(...this.mix(holdings));
