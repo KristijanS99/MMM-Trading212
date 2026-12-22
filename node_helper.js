@@ -128,7 +128,7 @@ module.exports = NodeHelper.create({
 
 	/**
 	 * Logs a problem once, until what it is about works again.
-	 * @param {string} about What it is about (holds no key).
+	 * @param {string} about What it is about; never logged.
 	 * @param {{code: string, level: "warn"|"error", log: string}} problem The problem.
 	 */
 	reportOnce (about, { code, level, log }) {
@@ -184,7 +184,7 @@ module.exports = NodeHelper.create({
 	 * Fetches an account, unless a fetch is under way, the last one is less
 	 * than 30 s old, or a rate limit isn't over yet.
 	 * @param {string} id The account's id in the registry.
-	 * @param {object} account What is known of it. `latest` is the last good answer; `last` the last fetch, good or not; `limit` the fetch that met the rate limit.
+	 * @param {object} account What is known of it. `latest` is the last good answer; `last` the last fetch, good or not; `limit` the rate limit that ends last.
 	 * @param {{key: string, secret: string}} credentials The key and the secret.
 	 * @param {string} environment "live" or "demo".
 	 * @returns {Promise<{problem: object|null}>} The fetch that counts, with what went wrong in it.
@@ -200,7 +200,14 @@ module.exports = NodeHelper.create({
 		if (account.limit && within(account.limit.at, account.limit.pause)) return account.limit;
 		if (account.last?.secretHash === secretHash && within(account.last.at, REUSE)) return account.last;
 
+		// It is over. An answer never ends it: a fetch with an older secret may
+		// finish after a newer one met the limit.
+		account.limit = null;
+
 		const fetching = async () => {
+			// Only a wrong secret is about the secret: another instance may use
+			// the right one, whose good answers must not have it logged again.
+			const secretAbout = `secret:${id}:${secretHash}`;
 			let problem = null;
 			let resetAt;
 			try {
@@ -208,14 +215,19 @@ module.exports = NodeHelper.create({
 				const { summary, positions, fetchedAt } = await fetchAccount({ key, secret, environment, fetch, now, wait: pause });
 				account.latest = { figures: figures(summary, positions), accountId: sha256(`${environment}:${summary.id}`).slice(0, 16), fetchedAt };
 				this.reported.delete(`account:${id}`);
+				this.reported.delete(secretAbout);
 			} catch (error) {
 				problem = problemOf(error);
 				resetAt = error?.resetAt;
-				this.reportOnce(`account:${id}`, problem);
+				this.reportOnce(problem.code === "KEY_REJECTED" ? secretAbout : `account:${id}`, problem);
 			}
 			const at = now();
 			account.last = { secretHash, at, problem };
-			account.limit = problem?.code === "RATE_LIMITED" ? { at, problem, pause: Math.min(resetAt - at, MAX_RATE_LIMIT) } : null;
+			if (problem?.code === "RATE_LIMITED") {
+				const limit = { at, problem, pause: Math.min(resetAt - at, MAX_RATE_LIMIT) };
+				// A fetch with another secret may have met one that ends later.
+				if (!account.limit || limit.at + limit.pause > account.limit.at + account.limit.pause) account.limit = limit;
+			}
 			return account.last;
 		};
 		const pending = { secretHash, result: fetching() };
@@ -238,9 +250,12 @@ module.exports = NodeHelper.create({
 	dataOf (latest, snapshotDir, timeZone) {
 		const entry = this.storeFor(latest.accountId, snapshotDir, timeZone);
 		const { store } = entry;
-		if (entry.recorded !== latest) {
-			entry.recorded = latest;
+		if (!entry.recorded.has(latest)) {
+			entry.recorded.add(latest);
 			store.record(latest.figures, latest.fetchedAt);
+			// Recording may read the file, so its warning can change.
+			if (store.warning && store.warning !== entry.warning) Log.warn(`${this.name}: ${store.warning}`);
+			entry.warning = store.warning;
 			// The answer doesn't wait for the disk.
 			entry.saving = store.save().then(
 				() => this.reported.delete(`snapshots:${entry.id}`),
@@ -267,7 +282,7 @@ module.exports = NodeHelper.create({
 	 * @param {string} accountId The hash of the account's id.
 	 * @param {string} [snapshotDir] The configured directory: `~/` is the home directory, a relative path starts in the module's folder, and empty means its `data` folder.
 	 * @param {string} [timeZone] The time zone for a new store.
-	 * @returns {{id: string, store: object, dir: string, recorded: object|null, saving: Promise<void>|null}} The store with its id and directory, the last answer recorded in it, and its last save, which never rejects.
+	 * @returns {{id: string, store: object, dir: string, recorded: WeakSet<object>, warning: string|null, saving: Promise<void>|null}} The store with its id and directory, the answers recorded in it (two keys of one account take turns), its last warning, and its last save, which never rejects.
 	 */
 	storeFor (accountId, snapshotDir, timeZone) {
 		const configured = snapshotDir || "data";
@@ -275,8 +290,7 @@ module.exports = NodeHelper.create({
 		const id = `${accountId}:${dir}`;
 		if (!this.stores.has(id)) {
 			const store = createSnapshotStore({ dir, accountId, now: this.deps.now, timeZone });
-			if (store.warning) Log.warn(`${this.name}: ${store.warning}`);
-			this.stores.set(id, { id, store, dir, recorded: null, saving: null });
+			this.stores.set(id, { id, store, dir, recorded: new WeakSet(), warning: null, saving: null });
 		}
 		return this.stores.get(id);
 	}

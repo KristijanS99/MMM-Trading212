@@ -305,6 +305,56 @@ test("a file that can't be read is moved aside too, with a warning", async (t) =
 	assert.equal(pointsIn(dir).length, 1);
 });
 
+/** A reader that fails with a code while `state.code` is set. */
+const flaky = (state) => (...args) => {
+	if (state.code) throw Object.assign(new Error("made up"), { code: state.code });
+	return readFileSync(...args);
+};
+
+test("a file that can't be read for a moment is left alone and read at a later record", async (t) => {
+	for (const code of ["EMFILE", "ENFILE", "EIO", "EAGAIN"]) {
+		const dir = tempDir(t);
+		const before = open(dir);
+		before.record(figuresOf(100), T("2026-12-21T10:00:00Z"));
+		await before.save();
+		const content = readFileSync(fileIn(dir), "utf8");
+
+		const state = { code };
+		const store = open(dir, { read: flaky(state) });
+		assert.ok(store.warning.includes(code), store.warning);
+		const at = T("2026-12-22T10:00:00Z");
+		store.record(figuresOf(110), at);
+		await assert.rejects(store.save(), { code });
+		assert.deepEqual(readdirSync(dir), [path.basename(fileIn(dir))]);
+		assert.equal(readFileSync(fileIn(dir), "utf8"), content);
+		assert.equal(store.baseline(at), null);
+
+		state.code = null;
+		store.record(figuresOf(120), at + MINUTE);
+		assert.equal(store.warning, null);
+		assert.equal(store.baseline(at), 100);
+		await store.save();
+		assert.deepEqual(pointsIn(dir).map((point) => point.total), [100, 110, 120]);
+	}
+});
+
+test("a file that turns out corrupt or gone at a later read keeps the new points", async (t) => {
+	for (const content of ["not json", null]) {
+		const dir = tempDir(t);
+		if (content) writeFileSync(fileIn(dir), content);
+		const state = { code: "EIO" };
+		const store = open(dir, { read: flaky(state), now: () => 5000 });
+		store.record(figuresOf(1), 6000);
+		state.code = null;
+		store.record(figuresOf(2), 7000);
+		if (content) assert.match(store.warning, /is corrupt/);
+		else assert.equal(store.warning, null);
+		await store.save();
+		assert.deepEqual(pointsIn(dir).map((point) => point.total), [1, 2]);
+		if (content) assert.equal(readFileSync(`${fileIn(dir)}.broken-5000`, "utf8"), content);
+	}
+});
+
 test("a bad file that can't be moved is never overwritten", { skip: process.getuid?.() === 0 && "root may write anywhere" }, async (t) => {
 	const dir = tempDir(t);
 	writeFileSync(fileIn(dir), "not json");

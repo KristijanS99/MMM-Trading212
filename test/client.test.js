@@ -174,6 +174,8 @@ test("an answer that isn't JSON is BAD_SHAPE and isn't quoted", async () => {
 		const error = await failureFor(200, body);
 		assert.equal(error.code, "BAD_SHAPE");
 		assert.ok(!error.message.includes("98765"));
+		assert.match(error.message, /summary answer can't be read/);
+		assert.doesNotMatch(error.message, /changed/);
 	}
 });
 

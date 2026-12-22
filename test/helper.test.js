@@ -264,7 +264,70 @@ test("a fixed credentials file is picked up at the next update after KEY_REJECTE
 		// Within the 30 s that a failure is shared for.
 		world.now += SECOND;
 		assert.equal((await world.ask({}))[0].state, "live");
+		// The next pass starts a new log.
+		assertNothingPrivate(world);
 	}
+});
+
+test("an old secret's answer doesn't end a rate limit met meanwhile", async (t) => {
+	const world = mirror(t);
+	const old = Buffer.from(`${KEY}:${SECRET}`).toString("base64");
+	const reset = NOW + 10 * MINUTE;
+	const limited = { status: 429, body: "", headers: { "x-ratelimit-reset": String(reset / 1000) } };
+	world.answer = (url, { headers }) => (headers.Authorization === `Basic ${old}` ? accountAnswer(url) : limited);
+	let finishOld;
+	world.helper.deps.wait = () => new Promise((resolve) => { finishOld = resolve; });
+	const first = world.ask({ identifier: "old" });
+	while (!finishOld) await new Promise(setImmediate);
+	world.writeCredentials(`${KEY}\n${OTHER_SECRET}\n`);
+	assert.equal((await world.ask({ identifier: "new" }))[0].message.key, "RATE_LIMITED");
+	finishOld();
+	await first;
+
+	const calls = world.fetch.calls.length;
+	world.now = reset - 1;
+	await world.ask({});
+	assert.equal(world.fetch.calls.length, calls, "no request before the reset");
+	world.now = reset;
+	await world.ask({});
+	assert.ok(world.fetch.calls.length > calls);
+});
+
+test("a wrong secret beside a right one is logged once", async (t) => {
+	const world = mirror(t);
+	writeFileSync(path.join(world.home, "keys", "wrong"), `${KEY}\n${OTHER_SECRET}\n`);
+	const good = Buffer.from(`${KEY}:${SECRET}`).toString("base64");
+	world.answer = (url, { headers }) => (headers.Authorization === `Basic ${good}` ? accountAnswer(url) : { status: 401, body: "" });
+	for (let i = 0; i < 3; i++) {
+		assert.equal((await world.ask({}))[0].state, "live");
+		assert.equal((await world.ask({ credentialsFile: "~/keys/wrong" }))[0].message.key, "KEY_REJECTED");
+		world.now += 5 * MINUTE;
+	}
+	assert.equal(world.problems().length, 1);
+	const everything = JSON.stringify([logged, world.sent]);
+	for (const secret of [SECRET, OTHER_SECRET]) {
+		assert.ok(!everything.includes(createHash("sha256").update(secret).digest("hex").slice(0, 8)), "nor a secret's hash");
+	}
+});
+
+test("two keys of one account record each answer once", async (t) => {
+	const world = mirror(t);
+	const second = { credentialsFile: "~/keys/second" };
+	writeFileSync(path.join(world.home, "keys", "second"), `${OTHER_KEY}\n${SECRET}\n`);
+	await world.ask({});
+	const [entry] = world.helper.stores.values();
+	const { record } = entry.store;
+	const recorded = [];
+	entry.store.record = (what, at) => {
+		recorded.push(at);
+		record(what, at);
+	};
+	world.now += 10 * SECOND;
+	await world.ask(second);
+	world.now += 10 * SECOND;
+	for (let i = 0; i < 2; i++) await world.ask({}, second);
+	assert.equal(world.helper.stores.size, 1);
+	assert.deepEqual(recorded, [NOW + 10 * SECOND]);
 });
 
 test("a secret fixed during a fetch doesn't wait for the old one's answer", async (t) => {
@@ -483,6 +546,18 @@ test("a corrupt snapshot file is logged once", async (t) => {
 	await world.ask({});
 	assert.equal(world.problems().length, 1);
 	assert.match(world.problems()[0], /is corrupt/);
+});
+
+test("a snapshot problem found later is logged once too", async (t) => {
+	const world = mirror(t);
+	await world.ask({});
+	const [entry] = world.helper.stores.values();
+	entry.store = { ...entry.store, warning: "A made-up warning" };
+	for (let i = 0; i < 2; i++) {
+		world.now += 5 * MINUTE;
+		await world.ask({});
+	}
+	assert.deepEqual(world.problems(), ["MMM-Trading212: A made-up warning"]);
 });
 
 test("payload never carries the key", async (t) => {
