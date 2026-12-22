@@ -1,0 +1,16 @@
+{
+  "id": 10000001,
+  "currency": "USD",
+  "totalValue": 6125,
+  "cash": {
+    "availableToTrade": 100.5,
+    "reservedForOrders": 25,
+    "inPies": 18.5
+  },
+  "investments": {
+    "currentValue": 5981,
+    "totalCost": 5371,
+    "realizedProfitLoss": 42,
+    "unrealizedProfitLoss": 610
+  }
+}

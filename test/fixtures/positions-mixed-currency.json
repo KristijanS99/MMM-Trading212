@@ -1,0 +1,62 @@
+{
+  "summary": {
+    "id": 10000002,
+    "currency": "GBP",
+    "totalValue": 3100,
+    "cash": {
+      "availableToTrade": 50.25,
+      "reservedForOrders": 0,
+      "inPies": 15.25
+    },
+    "investments": {
+      "currentValue": 3034.5,
+      "totalCost": 2700,
+      "realizedProfitLoss": -12.5,
+      "unrealizedProfitLoss": 334.5
+    }
+  },
+  "positions": [
+    {
+      "instrument": {
+        "ticker": "AAPL_US_EQ",
+        "name": "Apple",
+        "isin": "US0378331005",
+        "currency": "USD"
+      },
+      "createdAt": "2026-02-03T14:31:07.000Z",
+      "quantity": 8,
+      "quantityAvailableForTrading": 0,
+      "quantityInPies": 8,
+      "currentPrice": 300,
+      "averagePricePaid": 250,
+      "walletImpact": {
+        "currency": "GBP",
+        "totalCost": 1600,
+        "currentValue": 1800,
+        "unrealizedProfitLoss": 200,
+        "fxImpact": -100
+      }
+    },
+    {
+      "instrument": {
+        "ticker": "VODl_EQ",
+        "name": "Vodafone",
+        "isin": "GB00BH4HKS39",
+        "currency": "GBX"
+      },
+      "createdAt": "2026-06-09T08:15:26.000Z",
+      "quantity": 100,
+      "quantityAvailableForTrading": 100,
+      "quantityInPies": 0,
+      "currentPrice": 1234.5,
+      "averagePricePaid": 1100,
+      "walletImpact": {
+        "currency": "GBP",
+        "totalCost": 1100,
+        "currentValue": 1234.5,
+        "unrealizedProfitLoss": 134.5,
+        "fxImpact": null
+      }
+    }
+  ]
+}

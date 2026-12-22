@@ -1,0 +1,86 @@
+[
+  {
+    "instrument": {
+      "ticker": "AAPL_US_EQ",
+      "name": "Apple",
+      "isin": "US0378331005",
+      "currency": "USD"
+    },
+    "createdAt": "2026-02-03T14:31:07.000Z",
+    "quantity": 10,
+    "quantityAvailableForTrading": 0,
+    "quantityInPies": 10,
+    "currentPrice": 225.5,
+    "averagePricePaid": 180,
+    "walletImpact": {
+      "currency": "USD",
+      "totalCost": 1800,
+      "currentValue": 2255,
+      "unrealizedProfitLoss": 455,
+      "fxImpact": null
+    }
+  },
+  {
+    "instrument": {
+      "ticker": "MSFT_US_EQ",
+      "name": "Microsoft",
+      "isin": "US5949181045",
+      "currency": "USD"
+    },
+    "createdAt": "2026-03-10T15:02:44.000Z",
+    "quantity": 4,
+    "quantityAvailableForTrading": 0,
+    "quantityInPies": 4,
+    "currentPrice": 430.25,
+    "averagePricePaid": 400,
+    "walletImpact": {
+      "currency": "USD",
+      "totalCost": 1600,
+      "currentValue": 1721,
+      "unrealizedProfitLoss": 121,
+      "fxImpact": null
+    }
+  },
+  {
+    "instrument": {
+      "ticker": "KO_US_EQ",
+      "name": "Coca-Cola",
+      "isin": "US1912161007",
+      "currency": "USD"
+    },
+    "createdAt": "2026-04-21T13:45:12.000Z",
+    "quantity": 20.5,
+    "quantityAvailableForTrading": 0,
+    "quantityInPies": 20.5,
+    "currentPrice": 60,
+    "averagePricePaid": 62,
+    "walletImpact": {
+      "currency": "USD",
+      "totalCost": 1271,
+      "currentValue": 1230,
+      "unrealizedProfitLoss": -41,
+      "fxImpact": null
+    }
+  },
+  {
+    "instrument": {
+      "ticker": "V_US_EQ",
+      "name": "Visa",
+      "isin": "US92826C8394",
+      "currency": "USD"
+    },
+    "createdAt": "2026-05-18T17:20:39.000Z",
+    "quantity": 2.5,
+    "quantityAvailableForTrading": 2.5,
+    "quantityInPies": 0,
+    "currentPrice": 310,
+    "averagePricePaid": 280,
+    "walletImpact": {
+      "currency": "USD",
+      "totalCost": 700,
+      "currentValue": 775,
+      "unrealizedProfitLoss": 75,
+      "fxImpact": null
+    }
+  }
+]
