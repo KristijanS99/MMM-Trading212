@@ -1,20 +1,14 @@
 const { test, mock, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const T212Core = require("../lib/t212-core.js");
-const { sampleReply } = require("../lib/sample.js");
-const { answer, byClass, createInstance, textOf, translate } = require("./module-harness.js");
+const { answer, byClass, createInstance, fakeClock, has, hasClass, live, only, textOf, translate } = require("./module-harness.js");
 
 const MINUTE = 60 * 1000;
 const NOW = Date.UTC(2026, 0, 15, 8, 41);
 
-beforeEach(() => mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: NOW }));
-afterEach(() => mock.timers.reset());
-
-/** The sample's live answer, with changes to its data and figures. */
-const live = (data = {}, figures = {}) => {
-	const reply = sampleReply("live", Date.now());
-	return { state: "live", data: { ...reply.data, ...data, figures: { ...reply.data.figures, ...figures } } };
-};
+let clock;
+beforeEach(() => { clock = fakeClock(NOW); });
+afterEach(() => mock.restoreAll());
 
 /** An instance's DOM after an answer. */
 const domOf = (reply, config, mmConfig) => {
@@ -22,14 +16,6 @@ const domOf = (reply, config, mmConfig) => {
 	answer(instance, reply);
 	return instance.getDom();
 };
-
-const only = (root, name) => {
-	const found = byClass(root, name);
-	assert.equal(found.length, 1, `one .${name}`);
-	return found[0];
-};
-const has = (root, name) => byClass(root, name).length > 0;
-const hasClass = (node, name) => node.className.split(" ").includes(name);
 
 test("summary shows total, all-time return and today", () => {
 	const root = domOf(live({ today: { abs: -124.6, pct: -0.0072 } }, { total: 48215, returnAbs: 6315, returnPct: 0.151 }));
@@ -74,16 +60,19 @@ test("mix bar has one span per holding and a top-3 legend with +N", () => {
 	assert.ok(spans.every(({ tag }) => tag === "span"));
 	assert.deepEqual(spans.map(({ style }) => Number(style.flex)), holdings.map(({ share }) => share));
 	assert.deepEqual(spans.slice(0, 7).map(({ className }) => className), ["t212-r0", "t212-r1", "t212-r2", "t212-r3", "t212-r4", "t212-r5", "t212-r5"]);
-	const legend = only(root, "t212-legend").children.map(textOf);
+	const legend = [...byClass(root, "t212-key"), only(root, "t212-rest")].map(textOf);
 	assert.deepEqual(legend, [...holdings.slice(0, 3).map(({ name, share }) => `${name} ${T212Core.formatPct(share, "en-US")}`), "+17"]);
 });
 
 test("three holdings or fewer have no +N", () => {
 	const { holdings } = live().data.figures;
-	const legend = (count) => only(domOf(live({}, { holdings: holdings.slice(0, count) })), "t212-legend").children;
-	assert.equal(legend(3).length, 3);
-	assert.equal(legend(1).length, 1);
-	assert.equal(textOf(legend(4)[3]), "+1");
+	const domWith = (count) => domOf(live({}, { holdings: holdings.slice(0, count) }));
+	for (const count of [1, 3]) {
+		assert.equal(byClass(domWith(count), "t212-key").length, count);
+		assert.ok(!has(domWith(count), "t212-rest"));
+	}
+	assert.equal(byClass(domWith(4), "t212-key").length, 3);
+	assert.equal(textOf(only(domWith(4), "t212-rest")), "+1");
 });
 
 test("an empty account shows its total and cash, no mix bar and no legend", () => {
@@ -214,10 +203,10 @@ test("the body is dimmed by the data's age, not by the state", () => {
 test("the body is dimmed even when no answer arrives, with one redraw", () => {
 	const instance = createInstance();
 	answer(instance, live());
-	mock.timers.tick(15 * MINUTE);
+	clock.tick(15 * MINUTE);
 	assert.equal(instance.drawn, 1);
 	assert.ok(!has(instance.getDom(), "t212-stale"));
-	mock.timers.tick(30 * MINUTE);
+	clock.tick(30 * MINUTE);
 	assert.equal(instance.drawn, 2);
 	assert.ok(has(instance.getDom(), "t212-stale"));
 	answer(instance, live());
@@ -254,30 +243,30 @@ test("the request holds what the helper needs, and a key's name but never its va
 
 test("updateInterval below 60000 is raised to 60000", () => {
 	const instance = createInstance({ updateInterval: 1000 });
-	mock.timers.tick(MINUTE - 1);
+	clock.tick(MINUTE - 1);
 	assert.equal(instance.sent.length, 1);
-	mock.timers.tick(1);
+	clock.tick(1);
 	assert.equal(instance.sent.length, 2);
 });
 
 test("an updateInterval that isn't a number falls back to the default", () => {
 	for (const updateInterval of ["often", NaN, null, undefined]) {
 		const instance = createInstance({ updateInterval });
-		mock.timers.tick(5 * MINUTE - 1);
+		clock.tick(5 * MINUTE - 1);
 		assert.equal(instance.sent.length, 1);
-		mock.timers.tick(1);
+		clock.tick(1);
 		assert.equal(instance.sent.length, 2);
 	}
 });
 
 test("suspend stops the requests; resume asks at once only when one is due", () => {
 	const instance = createInstance();
-	mock.timers.tick(MINUTE);
+	clock.tick(MINUTE);
 	instance.suspend();
 	instance.resume();
 	assert.equal(instance.sent.length, 1);
 	instance.suspend();
-	mock.timers.tick(60 * MINUTE);
+	clock.tick(60 * MINUTE);
 	assert.equal(instance.sent.length, 1);
 	instance.resume();
 	assert.equal(instance.sent.length, 2);
@@ -286,10 +275,10 @@ test("suspend stops the requests; resume asks at once only when one is due", () 
 test("repeated resumes leave one timer", () => {
 	const instance = createInstance();
 	for (let i = 0; i < 5; i++) instance.resume();
-	mock.timers.tick(5 * MINUTE);
+	clock.tick(5 * MINUTE);
 	assert.equal(instance.sent.length, 2);
 	instance.suspend();
-	mock.timers.tick(20 * MINUTE);
+	clock.tick(20 * MINUTE);
 	assert.equal(instance.sent.length, 2);
 });
 
@@ -297,7 +286,7 @@ test("resuming with data that got old dims it at once", () => {
 	const instance = createInstance();
 	answer(instance, live());
 	instance.suspend();
-	mock.timers.tick(60 * MINUTE);
+	clock.tick(60 * MINUTE);
 	instance.resume();
 	assert.ok(has(instance.getDom(), "t212-stale"));
 	assert.equal(instance.drawn, 2);

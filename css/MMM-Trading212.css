@@ -71,12 +71,17 @@
 .mmm-trading212 .t212-mix { display: flex; gap: 2px; height: 10px; margin: 0.7rem 0 0.35rem; overflow: hidden; }
 .mmm-trading212 .t212-mix span { display: block; min-width: 0; border-radius: 1px; }
 
-/* One line: long names are cut short, the shares never. */
+/*
+ * One line while each entry has 4.7rem: enough for its share and about 4
+ * characters of its name. In a narrower region the last ones wrap. Long names
+ * are cut short, the shares never.
+ */
 .mmm-trading212 .t212-legend { display: flex; gap: 0.6rem; font-size: 0.62rem; color: var(--t212-dim); white-space: nowrap; }
-.mmm-trading212 .t212-key { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.mmm-trading212 .t212-keys { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 0 0.6rem; min-width: 0; }
+.mmm-trading212 .t212-key { flex: 1 1 4.7rem; max-width: max-content; display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .mmm-trading212 .t212-key i { flex: none; width: 0.4rem; height: 0.4rem; border-radius: 1px; }
 .mmm-trading212 .t212-key .t212-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.mmm-trading212 .t212-rest { margin-left: auto; }
+.mmm-trading212 .t212-rest { flex: none; margin-left: auto; }
 
 /*
  * Holdings and featured have the full width: it would otherwise follow the
@@ -104,11 +109,9 @@
 .mmm-trading212 .t212-position,
 .mmm-trading212 .t212-paid { font-size: 0.68rem; color: var(--t212-dim); }
 .mmm-trading212 .t212-front .t212-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  white-space: nowrap;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
   margin: 0.1rem 0;
   color: var(--t212-bright);
   font-size: 1.5rem;
@@ -118,7 +121,8 @@
 .mmm-trading212 .t212-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; font-size: 0.95rem; white-space: nowrap; }
 .mmm-trading212 .t212-figures .t212-value { color: var(--t212-bright); }
 .mmm-trading212 .t212-paid { margin-top: 0.2rem; }
-.mmm-trading212 .t212-spark { display: block; width: 100%; height: 2.5rem; margin-top: 0.5rem; overflow: visible; }
+.mmm-trading212 .t212-spark,
+.mmm-trading212 .t212-no-spark { display: block; width: 100%; height: 2.5rem; margin-top: 0.5rem; overflow: visible; }
 .mmm-trading212 .t212-spark .t212-line { fill: none; stroke: currentcolor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .mmm-trading212 .t212-spark .t212-area { fill: currentcolor; opacity: 0.1; stroke: none; }
 .mmm-trading212.t212-mono .t212-spark.t212-down .t212-line { stroke-dasharray: 3 3; }

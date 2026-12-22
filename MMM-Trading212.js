@@ -406,11 +406,13 @@ Module.register("MMM-Trading212", {
 		}
 
 		const legend = this.el("div", "t212-legend");
+		const keys = this.el("div", "t212-keys");
 		for (const { name, share, rank } of parts.slice(0, LEGEND_SIZE)) {
 			const entry = this.el("span", "t212-key");
 			entry.append(this.el("i", `t212-r${rank}`), this.el("span", "t212-name", name), document.createTextNode(` ${this.percent(share)}`));
-			legend.append(entry);
+			keys.append(entry);
 		}
+		legend.append(keys);
 		if (parts.length > LEGEND_SIZE) legend.append(this.el("span", "t212-rest", `+${parts.length - LEGEND_SIZE}`));
 		return [bar, legend];
 	},
@@ -455,8 +457,13 @@ Module.register("MMM-Trading212", {
 
 		const { index } = this.front;
 		const holding = holdings[index];
-		const line = Object.hasOwn(lines, holding.ticker) ? lines[holding.ticker] : [];
-		const body = [this.frontHolding(holding, { index, count: holdings.length, line })];
+		const lineOf = ({ ticker }) => (Object.hasOwn(lines, ticker) ? lines[ticker] : []);
+		const front = this.frontHolding(holding, index, holdings.length);
+		const spark = this.spark(lineOf(holding));
+		if (spark) front.append(spark);
+		// The same height for every holding, once any of them has a line.
+		else if (holdings.some((other) => this.spark(lineOf(other)))) front.append(this.el("div", "t212-no-spark"));
+		const body = [front];
 		if (holdings.length > 1 && holdings.length <= MAX_DOTS) {
 			const dots = this.el("div", "t212-dots");
 			dots.append(...holdings.map((_, i) => this.el("i", i === index ? "t212-on" : "")));
@@ -466,12 +473,13 @@ Module.register("MMM-Trading212", {
 	},
 
 	/**
-	 * The holding in front in `featured`.
+	 * The holding in front in `featured`, without its price line.
 	 * @param {object} holding The holding.
-	 * @param {{index: number, count: number, line: object[]}} place Its position, the number of holdings and its price line.
+	 * @param {number} index Its position, from 0.
+	 * @param {number} count The number of holdings.
 	 * @returns {HTMLElement} The element.
 	 */
-	frontHolding (holding, { index, count, line }) {
+	frontHolding (holding, index, count) {
 		const { name, share, value, returnAbs, returnPct } = holding;
 		const front = this.el("div", "t212-front");
 		const figures = this.el("div", "t212-figures");
@@ -483,7 +491,6 @@ Module.register("MMM-Trading212", {
 		);
 		// How many shares there are would give the masked amounts away.
 		if (!this.config.privacy) front.append(this.el("div", "t212-paid", this.paidText(holding)));
-		front.append(...this.spark(line));
 		return front;
 	},
 
@@ -505,11 +512,11 @@ Module.register("MMM-Trading212", {
 	/**
 	 * A price line, in the colour of its own change from first to last.
 	 * @param {{t: number, v: number}[]} points The points, oldest first.
-	 * @returns {SVGElement[]} The drawing, or nothing when there is no line yet.
+	 * @returns {SVGElement|null} The drawing, or null when there is no line yet.
 	 */
 	spark (points) {
 		const path = T212Core.sparkPath(points, SPARK_WIDTH, SPARK_HEIGHT);
-		if (!path) return [];
+		if (!path) return null;
 		const svg = document.createElementNS(SVG_NS, "svg");
 		svg.setAttribute("class", `t212-spark t212-${T212Core.direction(points.at(-1).v - points[0].v)}`);
 		svg.setAttribute("viewBox", `0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`);
@@ -523,6 +530,6 @@ Module.register("MMM-Trading212", {
 		line.setAttribute("d", path);
 		line.setAttribute("vector-effect", "non-scaling-stroke");
 		svg.append(area, line);
-		return [svg];
+		return svg;
 	}
 });

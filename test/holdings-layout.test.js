@@ -1,8 +1,7 @@
 const { test, mock, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const T212Core = require("../lib/t212-core.js");
-const { sampleReply } = require("../lib/sample.js");
-const { answer, byClass, createInstance, fakeClock, textOf } = require("./module-harness.js");
+const { answer, byClass, createInstance, fakeClock, has, hasClass, live, only, textOf } = require("./module-harness.js");
 
 const MINUTE = 60 * 1000;
 const NOW = Date.UTC(2026, 0, 15, 8, 41);
@@ -10,26 +9,12 @@ const NOW = Date.UTC(2026, 0, 15, 8, 41);
 beforeEach(() => { fakeClock(NOW); });
 afterEach(() => mock.restoreAll());
 
-/** The sample's live answer, with changes to its data and figures. */
-const live = (data = {}, figures = {}) => {
-	const reply = sampleReply("live", Date.now());
-	return { state: "live", data: { ...reply.data, ...data, figures: { ...reply.data.figures, ...figures } } };
-};
-
 /** The DOM of the holdings layout after an answer. */
 const domOf = (reply, config) => {
 	const instance = createInstance({ layout: "holdings", ...config });
 	answer(instance, reply);
 	return instance.getDom();
 };
-
-const only = (root, name) => {
-	const found = byClass(root, name);
-	assert.equal(found.length, 1, `one .${name}`);
-	return found[0];
-};
-const has = (root, name) => byClass(root, name).length > 0;
-const hasClass = (node, name) => node.className.split(" ").includes(name);
 
 test("holdings shows maxHoldings rows and + N more", () => {
 	const root = domOf(live({}, { total: 48215, returnPct: 0.151 }));

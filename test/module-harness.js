@@ -1,13 +1,15 @@
 /**
  * Loads MMM-Trading212.js outside MagicMirror² for tests: a stub `Module`, a
  * tiny fake `document`, the texts of en.json, and timers that go through
- * Node's (so that `mock.timers` or `fakeClock` applies).
+ * Node's (so that `fakeClock` applies).
  */
 
+const assert = require("node:assert/strict");
 const { mock } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { sampleReply } = require("../lib/sample.js");
 const T212Core = require("../lib/t212-core.js");
 const en = require("../translations/en.json");
 
@@ -167,6 +169,32 @@ function byClass (root, name) {
 }
 
 /**
+ * The one node under a node that has a class; fails when there isn't just one.
+ * @param {object} root The node.
+ * @param {string} name The class.
+ * @returns {object} The node.
+ */
+function only (root, name) {
+	const found = byClass(root, name);
+	assert.equal(found.length, 1, `one .${name}`);
+	return found[0];
+}
+
+const has = (root, name) => byClass(root, name).length > 0;
+const hasClass = (n, name) => n.className.split(/\s+/).includes(name);
+
+/**
+ * The sample's live answer.
+ * @param {object} [data] Changes to its data.
+ * @param {object} [figures] Changes to its figures.
+ * @returns {object} The answer, for `answer`.
+ */
+function live (data = {}, figures = {}) {
+	const { data: sample } = sampleReply("live", Date.now());
+	return { state: "live", data: { ...sample, ...data, figures: { ...sample.figures, ...figures } } };
+}
+
+/**
  * All the text under a node, as the DOM's textContent gives it.
  * @param {object} root The node.
  * @returns {string} The text.
@@ -175,4 +203,4 @@ function textOf (root) {
 	return walk(root).map((n) => n.textContent).join("");
 }
 
-module.exports = { answer, byClass, createInstance, fakeClock, loadDefinition, textOf, translate, walk };
+module.exports = { answer, byClass, createInstance, fakeClock, has, hasClass, live, loadDefinition, only, textOf, translate, walk };

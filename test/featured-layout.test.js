@@ -2,7 +2,7 @@ const { test, mock, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const T212Core = require("../lib/t212-core.js");
 const { sampleReply } = require("../lib/sample.js");
-const { answer, byClass, createInstance, fakeClock, textOf } = require("./module-harness.js");
+const { answer, createInstance, fakeClock, has, hasClass, live, only, textOf } = require("./module-harness.js");
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -12,12 +12,6 @@ const LONGEST_TIMER = 2 ** 31 - 1;
 let clock;
 beforeEach(() => { clock = fakeClock(NOW); });
 afterEach(() => mock.restoreAll());
-
-/** The sample's live answer, with changes to its data and figures. */
-const live = (data = {}, figures = {}) => {
-	const reply = sampleReply("live", Date.now());
-	return { state: "live", data: { ...reply.data, ...data, figures: { ...reply.data.figures, ...figures } } };
-};
 
 const HOLDINGS = sampleReply("live", NOW).data.figures.holdings;
 /** The sample's largest three holdings. */
@@ -33,13 +27,6 @@ const featured = (reply, config) => {
 };
 const domOf = (reply, config) => featured(reply, config).getDom();
 
-const only = (root, name) => {
-	const found = byClass(root, name);
-	assert.equal(found.length, 1, `one .${name}`);
-	return found[0];
-};
-const has = (root, name) => byClass(root, name).length > 0;
-const hasClass = (node, name) => node.className.split(" ").includes(name);
 /** The name of the holding in front. */
 const front = (instance) => textOf(only(only(instance.getDom(), "t212-front"), "t212-name"));
 
@@ -214,6 +201,17 @@ test("no spark under 2 points", () => {
 	assert.ok(!has(withLine(), "t212-spark"));
 	assert.ok(!has(withLine(100), "t212-spark"));
 	assert.ok(has(withLine(100, 101), "t212-spark"));
+});
+
+test("a holding without a line keeps its place when another has one", () => {
+	const { [B.ticker]: line } = live().data.lines;
+	const instance = featured(live({ lines: { [B.ticker]: line } }, { holdings: [A, B] }));
+	assert.ok(has(instance.getDom(), "t212-no-spark"));
+	assert.ok(!has(instance.getDom(), "t212-spark"));
+	clock.tick(15 * SECOND);
+	assert.ok(has(instance.getDom(), "t212-spark"));
+	assert.ok(!has(instance.getDom(), "t212-no-spark"));
+	assert.ok(!has(domOf(live({ lines: {} })), "t212-no-spark"));
 });
 
 test("the spark has a line and an area, coloured by its own change", () => {

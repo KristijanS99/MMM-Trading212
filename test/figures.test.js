@@ -104,6 +104,10 @@ test("todayChange is null without a baseline", () => {
 	assert.equal(core.todayChange(100, 0), null);
 });
 
+test("todayChange is null without a total", () => {
+	for (const total of [NaN, Infinity, undefined, null]) assert.equal(core.todayChange(total, 100), null);
+});
+
 test("todayChange is in money and as a fraction of the baseline", () => {
 	assert.deepEqual(core.todayChange(110, 100), { abs: 10, pct: 0.1 });
 	assert.deepEqual(core.todayChange(75, 100), { abs: -25, pct: -0.25 });
