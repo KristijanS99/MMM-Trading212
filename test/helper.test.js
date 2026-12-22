@@ -134,6 +134,16 @@ test("key in config gives KEY_IN_CONFIG and no request", async (t) => {
 	assert.match(world.problems()[0], /apiKey, apiSecret/);
 });
 
+test("only the known names in configKeys count", async (t) => {
+	const world = mirror(t);
+	const [reply] = await world.ask({ configKeys: ["planted\nname", "key", 7, null, "apiKey", "apiKey"] });
+	assert.deepEqual(reply.message, { key: "KEY_IN_CONFIG", values: { names: "apiKey, key" } });
+	assert.match(world.problems()[0], /\(found: apiKey, key\)$/);
+	for (const configKeys of [["planted"], "apiKey", { length: 1, 0: "apiKey" }, 5, null]) {
+		assert.equal((await world.ask({ configKeys }))[0].state, "live", JSON.stringify(configKeys));
+	}
+});
+
 test("two instances with one key share one fetch", async (t) => {
 	const world = mirror(t);
 	const replies = await world.ask({}, {});
@@ -468,6 +478,60 @@ test("a malformed request is answered, and a failing socket doesn't crash", asyn
 	world.helper.sendSocketNotification = () => { throw new Error(`socket closed, ${KEY}`); };
 	await world.helper.socketNotificationReceived("T212_REQUEST", { sampleData: true });
 	assert.match(world.problems().at(-1), /could not be sent/);
+});
+
+test("a request with fields of another type or length is answered", async (t) => {
+	const world = mirror(t);
+	const long = "x".repeat(100000);
+	// An object that can't become a string, which JSON can bring.
+	const odd = [5, true, ["live"], { toString: 1, valueOf: 1 }, long];
+	const { identifier } = (await world.ask({}))[0];
+	for (const value of odd) {
+		for (const field of ["credentialsFile", "snapshotDir", "environment"]) {
+			const [reply] = await world.ask({ [field]: value });
+			assert.deepEqual(reply, { identifier, state: "error", message: { key: "NOT_AVAILABLE", values: {} } }, field);
+		}
+		for (const field of ["timeZone", "sampleState", "configKeys"]) {
+			assert.equal((await world.ask({ [field]: value }))[0].state, "live", field);
+		}
+		assert.equal((await world.ask({ identifier: value }))[0].state, "live");
+		await world.helper.socketNotificationReceived("T212_REQUEST", value);
+	}
+	assert.ok(world.problems().some((text) => /credentialsFile must be a text/.test(text)));
+	assert.ok(world.problems().some((text) => /snapshotDir must be a text/.test(text)));
+	assert.ok(logged.every(({ text }) => text.length < 1000), "no log line holds the long text");
+	assert.ok(world.sent.every(({ payload }) => JSON.stringify(payload).length < 50000), "nor does an answer");
+});
+
+test("a path can't forge a log line", async (t) => {
+	const world = mirror(t);
+	const forged = "\r\n[ERROR] forged\u001b[2J\u0085\u2028line";
+	await world.ask({ credentialsFile: `~/keys/nothing${forged}` });
+	await world.ask({ credentialsFile: `~/keys${forged}\0` });
+	const blocked = path.join(world.root, "a-file");
+	writeFileSync(blocked, "");
+	await world.ask({ snapshotDir: `${blocked}/${forged}` });
+	const corrupt = path.join(world.root, `corrupt${forged}`);
+	mkdirSync(corrupt);
+	writeFileSync(path.join(corrupt, SNAPSHOTS), "{");
+	await world.ask({ snapshotDir: corrupt });
+	assert.equal(world.problems().length, 4);
+	for (const text of world.problems()) {
+		assert.match(text, /^MMM-Trading212: .*forged/);
+		assert.doesNotMatch(text, /[\p{Cc}\u2028\u2029]/u);
+	}
+});
+
+test("the memory of what was logged is limited, and drops the oldest", async (t) => {
+	const world = mirror(t);
+	const ask = (i) => world.ask({ credentialsFile: `~/keys/nothing-${i}` });
+	for (let i = 0; i < 1000; i++) await ask(i);
+	assert.ok(world.helper.reported.size <= 500, `${world.helper.reported.size} entries`);
+	assert.equal(world.problems().length, 1000);
+	await ask(999);
+	assert.equal(world.problems().length, 1000, "the newest is still known");
+	await ask(0);
+	assert.equal(world.problems().length, 1001, "the oldest is not");
 });
 
 test("today and the lines come from the snapshots after a restart", async (t) => {

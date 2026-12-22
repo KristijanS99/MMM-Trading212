@@ -19,15 +19,44 @@ const { fetchAccount } = require("./lib/client.js");
 const { readCredentials } = require("./lib/credentials.js");
 const { sampleReply } = require("./lib/sample.js");
 const { createSnapshotStore } = require("./lib/snapshots.js");
-const { figures, todayChange } = require("./lib/t212-core.js");
+const { KEY_OPTIONS, figures, todayChange } = require("./lib/t212-core.js");
 
 const DEFAULT_CREDENTIALS_FILE = "~/.config/trading212/credentials";
 /** How long an answer, or a failure, is shared between instances. */
 const REUSE = 30 * 1000;
 /** The longest a rate limit is waited out, whatever the answer says. */
 const MAX_RATE_LIMIT = 60 * 60 * 1000;
+/** The longest text taken from a request: as long as a path can be on Linux. */
+const MAX_TEXT = 4096;
+/** How many things' logged problems are remembered. */
+const MAX_REPORTED = 300;
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+
+const isText = (value) => typeof value === "string" && value.length <= MAX_TEXT;
+
+/**
+ * A request as the helper can use it. Any browser that opens the mirror can
+ * send one, so its fields can be anything.
+ * @param {any} payload What came over the socket.
+ * @returns {object} The request, as for `replyTo`. `unusable` names a path that isn't a text or is too long; other such fields are left out.
+ */
+function requestFrom (payload) {
+	const { identifier, credentialsFile, environment, snapshotDir, sampleData, sampleState, timeZone, configKeys } = payload ?? {};
+	const paths = { credentialsFile, snapshotDir };
+	const text = (value) => (isText(value) ? value : undefined);
+	return {
+		identifier: text(identifier),
+		credentialsFile: text(credentialsFile),
+		environment: text(environment),
+		snapshotDir: text(snapshotDir),
+		sampleData,
+		sampleState,
+		timeZone: text(timeZone),
+		configKeys: Array.isArray(configKeys) ? KEY_OPTIONS.filter((name) => configKeys.includes(name)) : [],
+		unusable: Object.keys(paths).find((name) => paths[name] && !isText(paths[name]))
+	};
+}
 
 /**
  * An exception's code for the log.
@@ -109,7 +138,7 @@ module.exports = NodeHelper.create({
 
 	async socketNotificationReceived (notification, payload) {
 		if (notification !== "T212_REQUEST") return;
-		const request = payload ?? {};
+		const request = requestFrom(payload);
 		let reply;
 		try {
 			reply = await this.replyTo(request);
@@ -122,8 +151,18 @@ module.exports = NodeHelper.create({
 		try {
 			this.sendSocketNotification("T212_DATA", { identifier: request.identifier, ...reply });
 		} catch (error) {
-			Log.error(`${this.name}: An answer could not be sent (${codeOf(error)})`);
+			this.log("error", `An answer could not be sent (${codeOf(error)})`);
 		}
+	},
+
+	/**
+	 * Logs a problem on one line: a path in it may hold line breaks or other
+	 * control characters, which could pass for another line of the log.
+	 * @param {"warn"|"error"} level The log level.
+	 * @param {string} text What to log.
+	 */
+	log (level, text) {
+		Log[level](`${this.name}: ${text.replace(/[\p{Cc}\u2028\u2029]/gu, "?")}`);
 	},
 
 	/**
@@ -135,20 +174,26 @@ module.exports = NodeHelper.create({
 		const codes = this.reported.get(about) ?? new Set();
 		if (codes.has(code)) return;
 		this.reported.set(about, codes.add(code));
-		Log[level](`${this.name}: ${log}`);
+		// The oldest goes first; at worst its problem is logged again.
+		if (this.reported.size > MAX_REPORTED) this.reported.delete(this.reported.keys().next().value);
+		this.log(level, log);
 	},
 
 	/**
 	 * Works out the answer to a request.
-	 * @param {{identifier: string, credentialsFile?: string, environment: string, snapshotDir?: string, sampleData?: boolean, sampleState?: string, timeZone?: string, configKeys?: string[]}} request The request.
+	 * @param {{identifier: string, credentialsFile?: string, environment: string, snapshotDir?: string, sampleData?: boolean, sampleState?: string, timeZone?: string, configKeys: string[], unusable?: string}} request The request, from `requestFrom`.
 	 * @returns {Promise<{state: string, data?: object, message?: object}|null>} The answer, or null to send none.
 	 */
 	async replyTo (request) {
 		const instance = `instance:${request.identifier}`;
-		if (request.configKeys?.length) {
+		if (request.configKeys.length) {
 			const names = request.configKeys.join(", ");
 			this.reportOnce(instance, { code: "KEY_IN_CONFIG", level: "error", log: `Move your Trading 212 key out of config.js into the credentials file (found: ${names})` });
 			return { state: "error", message: { key: "KEY_IN_CONFIG", values: { names } } };
+		}
+		if (request.unusable && !request.sampleData) {
+			this.reportOnce(instance, { code: `BAD_REQUEST ${request.unusable}`, level: "error", log: `${request.unusable} must be a text of at most ${MAX_TEXT} characters` });
+			return { state: "error", message: { key: "NOT_AVAILABLE", values: {} } };
 		}
 		const reply = request.sampleData ? sampleReply(request.sampleState, this.deps.now()) : await this.portfolio(request);
 		this.reported.delete(instance);
@@ -254,7 +299,7 @@ module.exports = NodeHelper.create({
 			entry.recorded.add(latest);
 			store.record(latest.figures, latest.fetchedAt);
 			// Recording may read the file, so its warning can change.
-			if (store.warning && store.warning !== entry.warning) Log.warn(`${this.name}: ${store.warning}`);
+			if (store.warning && store.warning !== entry.warning) this.log("warn", store.warning);
 			entry.warning = store.warning;
 			// The answer doesn't wait for the disk.
 			entry.saving = store.save().then(
