@@ -1,0 +1,93 @@
+name: E2E
+
+# This module in a real MagicMirror², opened in Chromium with Playwright
+# (test-e2e/). MagicMirror² is downloaded and run on GitHub's runners only.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The pinned MagicMirror², with the screenshot comparison. A required
+  # check on main: keep its name.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # The tag, and the commit it must point to.
+      - name: Install MagicMirror² v2.38.0
+        run: test-e2e/setup-magicmirror.sh v2.38.0 "$RUNNER_TEMP/MagicMirror" f138f5b690ceab6450f55c852ac81d268363f563
+      - name: Run the browser test
+        run: node --run test:e2e
+        env:
+          MM_DIR: ${{ runner.temp }}/MagicMirror
+      # A missing or changed reference image: the new images, named as in
+      # test-e2e/screenshots/, and the report with the diffs.
+      - name: Collect the new screenshots
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e-screenshots/new"
+          git ls-files --others --exclude-standard test-e2e/screenshots | while read -r file; do
+            cp "$file" "$RUNNER_TEMP/e2e-screenshots/new/"
+          done
+          if [ -d test-results ]; then
+            find test-results -name '*-actual.png' | while read -r file; do
+              cp "$file" "$RUNNER_TEMP/e2e-screenshots/new/$(basename "$file" -actual.png).png"
+            done
+            cp -r test-results "$RUNNER_TEMP/e2e-screenshots/report"
+          fi
+      - name: Upload the new screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/e2e-screenshots
+          if-no-files-found: ignore
+
+  # MagicMirror²'s newest release: errors and rendering, not pixels.
+  e2e-latest:
+    name: e2e (newest MagicMirror²)
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Install MagicMirror²'s newest release
+        run: |
+          tag="$(gh api repos/MagicMirrorOrg/MagicMirror/releases/latest --jq .tag_name)"
+          echo "MagicMirror² $tag"
+          test-e2e/setup-magicmirror.sh "$tag" "$RUNNER_TEMP/MagicMirror"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run the browser test, without the screenshot comparison
+        run: node --run test:e2e
+        env:
+          MM_DIR: ${{ runner.temp }}/MagicMirror
+          E2E_SKIP_SCREENSHOTS: "1"
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-latest-report
+          path: test-results
+          if-no-files-found: ignore
