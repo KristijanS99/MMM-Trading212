@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in MMM-Trading212 doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste your credentials file, your API key or secret, or your real portfolio amounts here, and cover the amounts in screenshots** (`privacy: true` hides them). Security problems go through [private vulnerability reporting](https://github.com/KristijanS99/MMM-Trading212/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw on the mirror. A screenshot helps; hide your real amounts first.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: module-version
+    attributes:
+      label: MMM-Trading212 version
+      description: The version in the module's `package.json`, or the output of `git log -1 --format=%h` in the module's folder.
+    validations:
+      required: true
+  - type: input
+    id: mm-version
+    attributes:
+      label: MagicMirror² version
+      description: The version in MagicMirror²'s `package.json`.
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js version
+      description: The output of `node --version`.
+  - type: textarea
+    id: config
+    attributes:
+      label: Module config
+      description: The MMM-Trading212 block from `config/config.js`. It should hold no key or secret; if it does, remove them. Don't paste the credentials file.
+      render: js
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: Lines mentioning MMM-Trading212 from the MagicMirror² log (for example `pm2 logs`) and from the browser console. Check them for keys, secrets and real amounts before posting.
+      render: shell
