@@ -4,8 +4,9 @@
  */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { inspect } = require("node:util");
@@ -143,6 +144,52 @@ test("unreadable file gives UNREADABLE with the path", () => {
 	const error = failure({ file: "~/a-directory", env });
 	assert.equal(error.code, "UNREADABLE");
 	assert.equal(error.path, path.join(home, "a-directory"));
+});
+
+test("a FIFO gives UNREADABLE and never blocks", (t) => {
+	const file = path.join(home, "a-fifo");
+	try {
+		execFileSync("mkfifo", [file]);
+	} catch (error) {
+		if (error.code !== "ENOENT") throw error;
+		t.skip("there is no mkfifo here");
+		return;
+	}
+	// In a process of its own: a blocked read would hang this one for good.
+	const script = `
+		const { readCredentials } = require(${JSON.stringify(require.resolve("../lib/credentials.js"))});
+		try {
+			readCredentials({ file: ${JSON.stringify(file)}, env: {}, home: "/nonexistent" });
+		} catch ({ code, path }) {
+			console.log(JSON.stringify({ code, path }));
+		}`;
+	const { stdout, signal } = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 10000, killSignal: "SIGKILL" });
+	assert.equal(signal, null, "it answered in time");
+	assert.deepEqual(JSON.parse(stdout), { code: "UNREADABLE", path: file });
+});
+
+test("a file over 4 KiB gives UNREADABLE with the path", () => {
+	const content = `${KEY}\n${SECRET}\n`;
+	assertReads(content.padEnd(4096, "\n"));
+	const file = credentialsFile(content.padEnd(4097, "\n"));
+	const error = failure({ file });
+	assert.equal(error.code, "UNREADABLE");
+	assert.equal(error.path, file);
+});
+
+// Its size is given as 0, as if it had grown after the check.
+test("a file that is longer than it says gives UNREADABLE", { skip: !existsSync("/proc/kallsyms") && "there is no such file here" }, () => {
+	assert.equal(failure({ file: "/proc/kallsyms" }).code, "UNREADABLE");
+});
+
+test("follows a symlink to a regular file, and to nothing else", () => {
+	const link = path.join(home, "a-link");
+	symlinkSync(credentialsFile(`${KEY}\n${SECRET}\n`), link);
+	const { key, secret } = readCredentials({ file: link, env: {}, home });
+	assert.deepEqual({ key, secret }, { key: KEY, secret: SECRET });
+	const toFolder = path.join(home, "a-link-to-a-folder");
+	symlinkSync(home, toFolder);
+	assert.equal(failure({ file: toFolder }).code, "UNREADABLE");
 });
 
 test("expands ~/ to home", () => {
