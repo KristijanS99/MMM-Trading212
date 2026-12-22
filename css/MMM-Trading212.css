@@ -54,7 +54,7 @@
   flex-wrap: wrap;
   gap: 0 1rem;
 }
-.mmm-trading212 .t212-foot span { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mmm-trading212 .t212-foot > * { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Summary */
 .mmm-trading212.t212-summary .t212-total { color: var(--t212-bright); font-size: 2.1rem; font-weight: 300; line-height: 1.05; white-space: nowrap; }
@@ -78,6 +78,54 @@
 .mmm-trading212 .t212-key .t212-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mmm-trading212 .t212-rest { margin-left: auto; }
 
+/*
+ * Holdings and featured have the full width: it would otherwise follow the
+ * names, and change with every holding in front.
+ */
+.mmm-trading212.t212-holdings,
+.mmm-trading212.t212-featured { width: 21rem; max-width: 100%; }
+.mmm-trading212 .t212-foot .t212-period { font-size: inherit; }
+
+/* Holdings: the columns are shared by all rows, and the names take what is left. */
+.mmm-trading212 .t212-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 0.8rem; margin-bottom: 0.3rem; font-size: 0.88rem; white-space: nowrap; }
+.mmm-trading212 .t212-top .t212-total { color: var(--t212-bright); font-size: 1.45rem; font-weight: 300; line-height: 1.1; }
+.mmm-trading212 .t212-rows { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.3rem 0.8rem; align-items: baseline; font-size: 0.82rem; white-space: nowrap; }
+.mmm-trading212 .t212-row { display: contents; }
+.mmm-trading212 .t212-row .t212-name { color: var(--t212-text); overflow: hidden; text-overflow: ellipsis; }
+.mmm-trading212 .t212-row .t212-value { color: var(--t212-bright); text-align: right; }
+.mmm-trading212 .t212-row .t212-return { text-align: right; }
+.mmm-trading212 .t212-more { margin-top: 0.3rem; font-size: 0.68rem; color: var(--t212-dim); }
+
+/* Featured: the label is cut short, the total beside it never. */
+.mmm-trading212 .t212-split { display: flex; justify-content: space-between; gap: 0.8rem; }
+.mmm-trading212 .t212-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mmm-trading212 .t212-headline { flex: none; margin-left: auto; }
+.mmm-trading212 .t212-headline .t212-chg { display: inline; }
+.mmm-trading212 .t212-position,
+.mmm-trading212 .t212-paid { font-size: 0.68rem; color: var(--t212-dim); }
+.mmm-trading212 .t212-front .t212-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0.1rem 0;
+  color: var(--t212-bright);
+  font-size: 1.5rem;
+  font-weight: 300;
+  line-height: 1.2;
+}
+.mmm-trading212 .t212-figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; font-size: 0.95rem; white-space: nowrap; }
+.mmm-trading212 .t212-figures .t212-value { color: var(--t212-bright); }
+.mmm-trading212 .t212-paid { margin-top: 0.2rem; }
+.mmm-trading212 .t212-spark { display: block; width: 100%; height: 2.5rem; margin-top: 0.5rem; overflow: visible; }
+.mmm-trading212 .t212-spark .t212-line { fill: none; stroke: currentcolor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.mmm-trading212 .t212-spark .t212-area { fill: currentcolor; opacity: 0.1; stroke: none; }
+.mmm-trading212.t212-mono .t212-spark.t212-down .t212-line { stroke-dasharray: 3 3; }
+.mmm-trading212 .t212-dots { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: center; margin-top: 0.6rem; }
+.mmm-trading212 .t212-dots i { width: 0.28rem; height: 0.28rem; border-radius: 50%; background: var(--t212-line); }
+.mmm-trading212 .t212-dots i.t212-on { background: var(--t212-text); }
+
 /* Visually hidden, still read by screen readers. */
 .mmm-trading212 .t212-sr {
   position: absolute;
@@ -93,6 +141,7 @@
 
 /* States */
 .mmm-trading212 .t212-stale { opacity: 0.5; }
+.mmm-trading212 .t212-stale + .t212-foot .t212-chg { opacity: 0.5; }
 .mmm-trading212 .t212-msg { font-size: 0.7rem; color: var(--t212-dim); padding: 0.6rem 0; overflow-wrap: anywhere; }
 
 /* A width of its own: the bars have no text to give the module one. */

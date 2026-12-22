@@ -1,9 +1,10 @@
 /**
  * Loads MMM-Trading212.js outside MagicMirror² for tests: a stub `Module`, a
  * tiny fake `document`, the texts of en.json, and timers that go through
- * Node's (so that `mock.timers` applies).
+ * Node's (so that `mock.timers` or `fakeClock` applies).
  */
 
+const { mock } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -25,7 +26,11 @@ function node (tag) {
 		style: {},
 		attributes: {},
 		append (...nodes) { n.children.push(...nodes); },
-		setAttribute (name, value) { n.attributes[name] = value; },
+		setAttribute (name, value) {
+			n.attributes[name] = value;
+			// An SVG element gets its class this way.
+			if (name === "class") n.className = value;
+		},
 		set innerHTML (html) { throw new Error("innerHTML is not allowed"); }
 	};
 	return n;
@@ -110,6 +115,39 @@ function answer (instance, reply) {
 }
 
 /**
+ * Replaces the clock and the intervals until `mock.restoreAll()`. Unlike
+ * `mock.timers`, it prints no warning on Node 22 and shows what is running.
+ * @param {number} now The time to start at, in epoch milliseconds.
+ * @returns {{tick: (ms: number) => void, intervals: () => number[]}} Moves the time on, and lists the lengths of the running intervals.
+ */
+function fakeClock (now) {
+	const timers = new Map();
+	let time = now;
+	let lastId = 0;
+	mock.method(Date, "now", () => time);
+	mock.method(globalThis, "setInterval", (run, ms) => {
+		lastId += 1;
+		timers.set(lastId, { run, ms, at: time + ms });
+		return lastId;
+	});
+	mock.method(globalThis, "clearInterval", (id) => { timers.delete(id); });
+	return {
+		tick (ms) {
+			const end = time + ms;
+			for (;;) {
+				const [next] = [...timers.values()].filter(({ at }) => at <= end).sort((a, b) => a.at - b.at);
+				if (!next) break;
+				time = next.at;
+				next.at += next.ms;
+				next.run();
+			}
+			time = end;
+		},
+		intervals: () => [...timers.values()].map(({ ms }) => ms)
+	};
+}
+
+/**
  * Every node under a node, the node first.
  * @param {object} root The node.
  * @returns {object[]} The nodes.
@@ -137,4 +175,4 @@ function textOf (root) {
 	return walk(root).map((n) => n.textContent).join("");
 }
 
-module.exports = { answer, byClass, createInstance, loadDefinition, textOf, translate, walk };
+module.exports = { answer, byClass, createInstance, fakeClock, loadDefinition, textOf, translate, walk };
