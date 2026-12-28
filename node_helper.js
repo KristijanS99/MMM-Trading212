@@ -19,11 +19,18 @@ const { fetchAccount } = require("./lib/client.js");
 const { readCredentials } = require("./lib/credentials.js");
 const { sampleReply } = require("./lib/sample.js");
 const { createSnapshotStore } = require("./lib/snapshots.js");
-const { KEY_OPTIONS, figures, todayChange } = require("./lib/t212-core.js");
+const { KEY_OPTIONS, figures, sameDay, todayChange } = require("./lib/t212-core.js");
 
 const DEFAULT_CREDENTIALS_FILE = "~/.config/trading212/credentials";
-/** How long an answer, or a failure, is shared between instances. */
+/** How long an answer, or a failure, is shared between instances at least. */
 const REUSE = 30 * 1000;
+/**
+ * A good answer is shared for this part of the asking instance's update
+ * interval. Pages' timers run apart, and each would otherwise fetch for itself.
+ * It is less than the whole, so that a timer that fires a little early still
+ * gets new figures.
+ */
+const REUSE_PART = 0.9;
 /** The longest a rate limit is waited out, whatever the answer says. */
 const MAX_RATE_LIMIT = 60 * 60 * 1000;
 /** The longest text taken from a request: as long as a path can be on Linux. */
@@ -42,7 +49,7 @@ const isText = (value) => typeof value === "string" && value.length <= MAX_TEXT;
  * @returns {object} The request, as for `replyTo`. `unusable` names a path that isn't a text or is too long; other such fields are left out.
  */
 function requestFrom (payload) {
-	const { identifier, credentialsFile, environment, snapshotDir, sampleData, sampleState, timeZone, configKeys } = payload ?? {};
+	const { identifier, credentialsFile, environment, snapshotDir, sampleData, sampleState, timeZone, updateInterval, configKeys } = payload ?? {};
 	const paths = { credentialsFile, snapshotDir };
 	const text = (value) => (isText(value) ? value : undefined);
 	return {
@@ -53,6 +60,7 @@ function requestFrom (payload) {
 		sampleData,
 		sampleState,
 		timeZone: text(timeZone),
+		updateInterval: Number.isFinite(updateInterval) ? updateInterval : 0,
 		configKeys: Array.isArray(configKeys) ? KEY_OPTIONS.filter((name) => configKeys.includes(name)) : [],
 		unusable: Object.keys(paths).find((name) => paths[name] && !isText(paths[name]))
 	};
@@ -181,7 +189,7 @@ module.exports = NodeHelper.create({
 
 	/**
 	 * Works out the answer to a request.
-	 * @param {{identifier: string, credentialsFile?: string, environment: string, snapshotDir?: string, sampleData?: boolean, sampleState?: string, timeZone?: string, configKeys: string[], unusable?: string}} request The request, from `requestFrom`.
+	 * @param {{identifier: string, credentialsFile?: string, environment: string, snapshotDir?: string, sampleData?: boolean, sampleState?: string, timeZone?: string, updateInterval: number, configKeys: string[], unusable?: string}} request The request, from `requestFrom`.
 	 * @returns {Promise<{state: string, data?: object, message?: object}|null>} The answer, or null to send none.
 	 */
 	async replyTo (request) {
@@ -205,7 +213,7 @@ module.exports = NodeHelper.create({
 	 * @param {object} request The request, as for `replyTo`.
 	 * @returns {Promise<{state: string, data?: object, message?: object}>} The answer.
 	 */
-	async portfolio ({ credentialsFile, environment, snapshotDir, timeZone }) {
+	async portfolio ({ credentialsFile, environment, snapshotDir, timeZone, updateInterval }) {
 		const file = credentialsFile || DEFAULT_CREDENTIALS_FILE;
 		let credentials;
 		try {
@@ -221,20 +229,22 @@ module.exports = NodeHelper.create({
 		const id = `${environment}:${credentials.id}`;
 		if (!this.accounts.has(id)) this.accounts.set(id, { latest: null, pending: null, last: null, limit: null });
 		const account = this.accounts.get(id);
-		const { problem } = await this.update(id, account, credentials, environment);
+		const { problem } = await this.update(id, account, credentials, { environment, timeZone, updateInterval });
 		return replyFor(problem, () => this.dataOf(account.latest, snapshotDir, timeZone), account.latest !== null);
 	},
 
 	/**
-	 * Fetches an account, unless a fetch is under way, the last one is less
-	 * than 30 s old, or a rate limit isn't over yet.
+	 * Fetches an account, unless a fetch is under way, the last one is recent
+	 * enough, or a rate limit isn't over yet. Recent enough is less than 30 s
+	 * old, or for a good one, less than most of the update interval; a good one
+	 * must also be of the same day.
 	 * @param {string} id The account's id in the registry.
 	 * @param {object} account What is known of it. `latest` is the last good answer; `last` the last fetch, good or not; `limit` the rate limit that ends last.
 	 * @param {{key: string, secret: string}} credentials The key and the secret.
-	 * @param {string} environment "live" or "demo".
+	 * @param {{environment: string, timeZone?: string, updateInterval: number}} request What the instance asks for: "live" or "demo", its time zone, and its update interval in milliseconds.
 	 * @returns {Promise<{problem: object|null}>} The fetch that counts, with what went wrong in it.
 	 */
-	async update (id, account, { key, secret }, environment) {
+	async update (id, account, { key, secret }, { environment, timeZone, updateInterval }) {
 		const { now } = this.deps;
 		// A result counts only for the secret it was fetched with.
 		const secretHash = sha256(secret);
@@ -243,12 +253,18 @@ module.exports = NodeHelper.create({
 
 		if (account.pending?.secretHash === secretHash) return account.pending.result;
 		if (account.limit && within(account.limit.at, account.limit.pause)) return account.limit;
-		if (account.last?.secretHash === secretHash && within(account.last.at, REUSE)) return account.last;
+		if (account.last?.secretHash === secretHash) {
+			const { at, startedAt, problem } = account.last;
+			const recent = within(at, REUSE) || (!problem && within(startedAt, updateInterval * REUSE_PART));
+			// A new day needs new figures: the change today is missing with old ones.
+			if (recent && (problem || sameDay(startedAt, now(), timeZone))) return account.last;
+		}
 
 		// It is over. An answer never ends it: a fetch with an older secret may
 		// finish after a newer one met the limit.
 		account.limit = null;
 
+		const startedAt = now();
 		const fetching = async () => {
 			// Only a wrong secret is about the secret: another instance may use
 			// the right one, whose good answers must not have it logged again.
@@ -267,7 +283,7 @@ module.exports = NodeHelper.create({
 				this.reportOnce(problem.code === "KEY_REJECTED" ? secretAbout : `account:${id}`, problem);
 			}
 			const at = now();
-			account.last = { secretHash, at, problem };
+			account.last = { secretHash, startedAt, at, problem };
 			if (problem?.code === "RATE_LIMITED") {
 				const limit = { at, problem, pause: Math.min(resetAt - at, MAX_RATE_LIMIT) };
 				// A fetch with another secret may have met one that ends later.

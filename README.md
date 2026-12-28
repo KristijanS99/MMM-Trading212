@@ -155,7 +155,7 @@ If that matters to you:
 
 ## Data source and terms
 
-The figures come from the [Trading 212 Public API](https://docs.trading212.com/api), with your own key. At each update the module makes two requests that only read: the account summary, then the positions a second later. Instances with the same key share them.
+The figures come from the [Trading 212 Public API](https://docs.trading212.com/api), with your own key. At each update the module makes two requests that only read: the account summary, then the positions a second later. Instances with the same key share them, also when the mirror is open in more than one browser.
 
 Please know this before you use the module (checked December 2026; not legal advice):
 

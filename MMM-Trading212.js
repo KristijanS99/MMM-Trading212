@@ -137,8 +137,9 @@
 			this.stopTimers();
 			if (requestNow) this.request();
 			this.updateTimer = setInterval(() => {
-				this.request();
+				// First, while lastRequestAt is still the previous request's.
 				this.checkAge();
+				this.request();
 			}, this.updateInterval());
 			this.updateRotation();
 		},
@@ -212,6 +213,7 @@
 				sampleData,
 				sampleState,
 				timeZone: this.formatOptions().timeZone,
+				updateInterval: this.updateInterval(),
 				// Names only: a key in config.js must not travel any further.
 				configKeys: T212Core.keysInConfig(this.config)
 			});
@@ -226,7 +228,10 @@
 			else if (payload.state === "error") this.portfolio = null;
 			// A helper that restarted without a connection has no data; the mirror
 			// still does.
-			if (payload.state === "offline" && this.portfolio) this.state = "connection-lost";
+			if (payload.state === "offline" && this.portfolio) {
+				this.state = "connection-lost";
+				this.dropOldChange();
+			}
 			this.stale = this.isStale();
 			this.keepFront();
 			this.updateRotation();
@@ -238,12 +243,29 @@
 		},
 
 		/**
-		 * Redraws when the data has become too old since it was drawn, so that a
-		 * helper that no longer answers doesn't leave the mirror looking live.
+		 * Removes today's change from data of an earlier day. The helper does so
+		 * itself; this is for data the page keeps without its answer.
+		 * @returns {boolean} Whether there was one to remove.
+		 */
+		dropOldChange () {
+			if (!this.portfolio?.today || T212Core.sameDay(this.portfolio.fetchedAt, Date.now(), this.formatOptions().timeZone)) return false;
+			this.portfolio = { ...this.portfolio, today: null };
+			return true;
+		},
+
+		/**
+		 * Redraws when the data has become too old since it was drawn, or its
+		 * change is no longer today's, so that a helper that no longer answers
+		 * doesn't leave the mirror looking live.
 		 */
 		checkAge () {
 			const stale = this.isStale();
-			if (stale === this.stale) return;
+			// Just after midnight the change stays until a request made on the new
+			// day has gone unanswered. The sample's old figures show one on purpose.
+			const { timeZone } = this.formatOptions();
+			const unanswered = stale || T212Core.sameDay(this.lastRequestAt, Date.now(), timeZone);
+			const dropped = unanswered && !this.config.sampleData && this.dropOldChange();
+			if (stale === this.stale && !dropped) return;
 			this.stale = stale;
 			this.updateDom();
 		},

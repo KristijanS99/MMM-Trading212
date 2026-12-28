@@ -4,6 +4,7 @@ const T212Core = require("../lib/t212-core.js");
 const { answer, byClass, createInstance, fakeClock, has, hasClass, live, only, textOf, translate } = require("./module-harness.js");
 
 const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const NOW = Date.UTC(2026, 0, 15, 8, 41);
 
 let clock;
@@ -189,6 +190,49 @@ test("a restarted helper without a connection doesn't clear the data", () => {
 	assert.match(textOf(only(root, "t212-foot")), /No connection/);
 });
 
+test("figures kept from an earlier day have no change for today", () => {
+	const zone = { locale: "en-US", timezone: "Europe/Prague" };
+	const shown = (instance) => has(instance.getDom(), "t212-today");
+	// 23:50 in Prague; UTC's day ends an hour later.
+	const evening = Date.UTC(2026, 0, 15, 22, 50);
+
+	clock.tick(evening - NOW);
+	const restarted = createInstance({}, zone);
+	const silent = createInstance({}, zone);
+	answer(restarted, live());
+	answer(silent, live());
+	clock.tick(5 * MINUTE);
+	answer(restarted, { state: "offline" });
+	assert.ok(shown(restarted), "still the same day");
+	clock.tick(20 * MINUTE);
+	answer(restarted, { state: "offline" });
+	assert.ok(!shown(restarted), "the helper restarted without a connection");
+	assert.ok(has(restarted.getDom(), "t212-total"));
+	assert.ok(!shown(silent), "the helper no longer answers");
+});
+
+test("the change goes when the first request after midnight gets no answer", () => {
+	clock.tick(Date.UTC(2026, 0, 15, 23, 58) - NOW);
+	const instance = createInstance();
+	answer(instance, live());
+	clock.tick(5 * MINUTE);
+	assert.ok(has(instance.getDom(), "t212-today"), "00:03: an answer may be on its way");
+	clock.tick(5 * MINUTE);
+	assert.ok(!has(instance.getDom(), "t212-today"), "00:08: there was none");
+	assert.ok(!has(instance.getDom(), "t212-stale"));
+});
+
+test("figures that were old before midnight lose their change for today after it", () => {
+	const instance = createInstance();
+	answer(instance, live());
+	clock.tick(HOUR);
+	assert.ok(has(instance.getDom(), "t212-today"));
+	const { drawn } = instance;
+	clock.tick(24 * HOUR);
+	assert.ok(!has(instance.getDom(), "t212-today"));
+	assert.equal(instance.drawn, drawn + 1);
+});
+
 test("the body is dimmed by the data's age, not by the state", () => {
 	const message = { key: "RATE_LIMITED", values: {} };
 	const stale = (age) => domOf({ ...live({ fetchedAt: Date.now() - age }), state: "stale", message });
@@ -234,6 +278,7 @@ test("the request holds what the helper needs, and a key's name but never its va
 		sampleData: false,
 		sampleState: "live",
 		timeZone: "UTC",
+		updateInterval: 300000,
 		configKeys: ["apiKey"]
 	});
 	assert.deepEqual(instance.log, ["Starting module: MMM-Trading212"]);

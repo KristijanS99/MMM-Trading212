@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- A mirror that is open in more than one browser no longer asks Trading 212 once for each of them: they share one update per `updateInterval`.
+- Without a connection, the change of an earlier day is no longer shown as today's.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added
