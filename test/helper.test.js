@@ -164,6 +164,79 @@ test("two instances with one key share one fetch", async (t) => {
 	assert.equal(world.fetch.calls.length, 4);
 });
 
+test("pages whose timers run apart share one fetch per update interval", async (t) => {
+	const world = mirror(t);
+	const request = { updateInterval: 5 * MINUTE };
+	const fetches = [];
+	for (let update = 0; update < 4; update++) {
+		world.now = NOW + update * 5 * MINUTE;
+		await world.ask(request);
+		world.now += 48 * SECOND;
+		const [other] = await world.ask(request);
+		assert.equal(other.data.fetchedAt, NOW + update * 5 * MINUTE);
+		fetches.push(world.fetch.calls.length / 2);
+	}
+	assert.deepEqual(fetches, [1, 2, 3, 4]);
+});
+
+test("a page that updates more often gets figures as new as it asks for", async (t) => {
+	const world = mirror(t);
+	await world.ask({ updateInterval: HOUR });
+	world.now += MINUTE;
+	assert.equal((await world.ask({ updateInterval: MINUTE }))[0].data.fetchedAt, world.now);
+});
+
+test("the first update after midnight fetches", async (t) => {
+	// 23:59 and 00:01 in Prague.
+	const world = mirror(t, { now: Date.UTC(2026, 11, 22, 22, 59) });
+	const request = { updateInterval: 5 * MINUTE, timeZone: "Europe/Prague" };
+	await world.ask(request);
+	world.now += 2 * MINUTE;
+	const [reply] = await world.ask(request);
+	assert.equal(reply.data.fetchedAt, world.now);
+	assert.equal(reply.data.today.pct, 0);
+});
+
+test("figures from seconds before midnight aren't shared after it, but a failure is", async (t) => {
+	const world = mirror(t, { now: Date.UTC(2026, 11, 22, 23, 59, 50) });
+	await world.ask({});
+	world.now += 20 * SECOND;
+	const [reply] = await world.ask({});
+	assert.equal(reply.data.fetchedAt, world.now);
+
+	world.now = Date.UTC(2026, 11, 23, 23, 59, 50);
+	world.answer = unreachable;
+	await world.ask({});
+	const before = world.fetch.calls.length;
+	world.now += 20 * SECOND;
+	await world.ask({});
+	assert.equal(world.fetch.calls.length, before);
+});
+
+test("a failure is shared for 30 s, whatever the update interval", async (t) => {
+	const world = mirror(t);
+	const request = { updateInterval: HOUR };
+	await world.ask(request);
+	world.now += HOUR;
+	world.answer = unreachable;
+	assert.equal((await world.ask(request))[0].state, "connection-lost");
+	world.now += 30 * SECOND;
+	world.answer = accountAnswer;
+	const [reply] = await world.ask(request);
+	assert.equal(reply.state, "live");
+	assert.equal(reply.data.fetchedAt, world.now);
+});
+
+test("an unusable update interval shares for 30 s", async (t) => {
+	const world = mirror(t);
+	for (const updateInterval of ["300000", null, -1, {}]) {
+		const before = world.fetch.calls.length;
+		await world.ask({ updateInterval });
+		world.now += 30 * SECOND;
+		assert.equal(world.fetch.calls.length, before + 2, JSON.stringify(updateInterval));
+	}
+});
+
 test("a failed fetch answers every waiting instance and is shared for 30 s", async (t) => {
 	const world = mirror(t);
 	world.answer = unreachable;
