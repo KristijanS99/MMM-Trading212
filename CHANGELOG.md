@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-28
+
 ### Fixed
 
 - A mirror that is open in more than one browser no longer asks Trading 212 once for each of them: they share one update per `updateInterval`.
@@ -24,5 +26,6 @@ All notable changes to this project are documented in this file. The format foll
 - `sampleData: true` shows a made-up portfolio, with no key and no network.
 - Screen readers hear a change's direction as a word ("up", "down").
 
-[Unreleased]: https://github.com/KristijanS99/MMM-Trading212/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/KristijanS99/MMM-Trading212/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/KristijanS99/MMM-Trading212/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/KristijanS99/MMM-Trading212/releases/tag/v1.0.0
